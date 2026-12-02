@@ -17,6 +17,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import OwnerAgenda from '../components/AreaAgenda';
 import AreaWizard from '../components/AreaWizard';
 import { getAreaPreviewImage } from '../utils/areaImage';
 
@@ -24,6 +25,8 @@ export default function Areas() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [agendaId, setAgendaId] = useState<string | null>(null);
+  const agendaArea = areas.find(area => area._id === agendaId);
   const [editingArea, setEditingArea] = useState<Area | null>(null);
   const { showToast, ToastContainer } = useToast();
   const [isWizardOpen, setIsWizardOpen] = useState(false);
@@ -145,6 +148,7 @@ export default function Areas() {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <ToastContainer />
+      {agendaArea && <OwnerAgenda key={agendaArea._id} areaId={agendaArea._id} areaName={agendaArea.name} onClose={() => setAgendaId(null)} /> }
 
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-slide-up">
@@ -297,13 +301,13 @@ export default function Areas() {
                     >
                       Ver Detalhes
                     </Link>
-                    <Link
-                      to={`/areas/${area._id}/bookings`}
+                    <button type="button"
+                      onClick={() => { setAgendaId(area._id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                       className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-primary-700 hover:bg-primary-50 transition-colors text-sm font-medium"
                     >
                       <Calendar className="w-4 h-4" />
-                      Reservas
-                    </Link>
+                      Agenda
+                    </button>
                     <button
                       onClick={() => handleToggleActive(area)}
                       className={`p-2 rounded-lg transition-colors ${

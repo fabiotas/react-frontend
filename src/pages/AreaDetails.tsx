@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { areaService } from '../services/areaService';
 import { Area } from '../types';
-import { useAuth } from '../contexts/AuthContext';
+import { AvailabilityForm } from '../components/AreaAgenda';
 import {
   MapPin,
   Users,
@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Loader2,
   Home as HomeIcon,
-  Calendar,
   CheckCircle,
   XCircle,
   Wifi,
@@ -19,7 +18,6 @@ import {
   Coffee,
   Waves,
   Leaf,
-  LogIn,
   HelpCircle,
   Tag,
   Phone,
@@ -28,7 +26,6 @@ import {
 export default function AreaDetails() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
   const [area, setArea] = useState<Area | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -166,13 +163,7 @@ export default function AreaDetails() {
     setCurrentImageIndex(index);
   };
 
-  const handleReserve = () => {
-    if (isAuthenticated) {
-      navigate('/bookings', { state: { selectedAreaId: id } });
-    } else {
-      navigate('/login', { state: { returnTo: `/areas/${id}`, message: 'Faça login para fazer uma reserva' } });
-    }
-  };
+
 
   const getAmenityIcon = (amenity: string) => {
     const lower = amenity.toLowerCase();
@@ -532,34 +523,7 @@ export default function AreaDetails() {
                       </div>
                     </div>
 
-                    {/* Reserve Button */}
-                    <button
-                      onClick={handleReserve}
-                      disabled={!area.active}
-                      className={`w-full flex items-center justify-center gap-2 py-4 px-6 rounded-xl font-semibold transition-all duration-200 shadow-lg ${
-                        area.active
-                          ? 'bg-gradient-to-r from-primary-600 to-primary-700 text-white hover:from-primary-700 hover:to-primary-800'
-                          : 'bg-neutral-300 text-neutral-500 cursor-not-allowed'
-                      }`}
-                    >
-                      {isAuthenticated ? (
-                        <>
-                          <Calendar className="w-5 h-5" />
-                          Fazer Reserva
-                        </>
-                      ) : (
-                        <>
-                          <LogIn className="w-5 h-5" />
-                          Fazer Login para Reservar
-                        </>
-                      )}
-                    </button>
-
-                    {!area.active && (
-                      <p className="text-sm text-center text-red-600">
-                        Esta área não está disponível para reservas no momento.
-                      </p>
-                    )}
+                    {area.active && <AvailabilityForm key={area._id} areaId={area._id} />}
                   </div>
                 </div>
 

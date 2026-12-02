@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { bookingService } from '../services/bookingService';
 import { areaService } from '../services/areaService';
+import { agendaService } from '../services/agendaService';
 import { Booking, Area } from '../types';
 import ShareableImage from '../components/ShareableImage';
 import { 
@@ -149,29 +150,29 @@ export default function Dashboard() {
     return weekends;
   };
 
-  const checkWeekendAvailability = (weekend: { start: Date; end: Date }) => {
-    // Verifica se alguma área está disponível neste final de semana
-    const activeAreas = myAreas.filter((a) => a.active);
-    
-    return activeAreas.map((area) => {
-      const hasConflict = confirmedOwnerBookings.some((booking) => {
-        if ((booking.area as Area)._id !== area._id) return false;
-        
-        const bookingStart = new Date(booking.checkIn);
-        const bookingEnd = new Date(booking.checkOut);
-        
-        // Verifica sobreposição
-        return (weekend.start <= bookingEnd && weekend.end >= bookingStart);
-      });
-      
-      return {
-        area,
-        available: !hasConflict,
-      };
-    });
-  };
+  const [weekends] = useState(getNextWeekends);
+  const [weekendAvailability, setWeekendAvailability] = useState<Record<string, boolean | null>>({});
 
-  const weekends = getNextWeekends();
+  useEffect(() => {
+    let cancelled = false;
+    const dateKey = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map(value => String(value).padStart(2, '0')).join('-');
+    const queries = weekends.flatMap((weekend, index) => myAreas.filter(area => area.active).map(async area => {
+      const key = index + '/' + area._id;
+      try {
+        const available = await agendaService.availability(area._id, {
+          firstDay: dateKey(weekend.start), lastDay: dateKey(weekend.end),
+        }, true);
+        return [key, available] as const;
+      } catch {
+        return [key, null] as const;
+      }
+    }));
+    void Promise.all(queries).then(results => {
+      if (!cancelled) setWeekendAvailability(Object.fromEntries(results));
+    });
+    return () => { cancelled = true; };
+  }, [myAreas, weekends]);
 
   // Dados mensais dos últimos 6 meses
   const getMonthlyStats = (): MonthlyStats[] => {
@@ -378,7 +379,10 @@ export default function Dashboard() {
               </div>
 
               {weekends.map((weekend, idx) => {
-                const availability = checkWeekendAvailability(weekend);
+                const availability = myAreas.filter(area => area.active).map(area => ({
+                  area, available: weekendAvailability[idx + '/' + area._id],
+                }));
+                const isUnknown = availability.some(item => item.available == null);
                 const hasAvailable = availability.some((a) => a.available);
                 
                 return (
@@ -397,9 +401,9 @@ export default function Dashboard() {
                       <span className={`text-xs font-medium px-2 py-1 rounded-full ${
                         hasAvailable 
                           ? 'bg-primary-100 text-primary-700' 
-                          : 'bg-red-100 text-red-700'
+                          : isUnknown ? 'bg-neutral-100 text-neutral-600' : 'bg-red-100 text-red-700'
                       }`}>
-                        {hasAvailable ? `${availability.filter(a => a.available).length} disponível` : 'Ocupado'}
+                        {hasAvailable ? `${availability.filter(a => a.available).length} disponível` : isUnknown ? 'Consulta pendente ou indisponível' : 'Ocupado'}
                       </span>
                     </div>
                     
@@ -410,14 +414,14 @@ export default function Dashboard() {
                           className={`text-xs px-2 py-1 rounded-lg flex items-center gap-1 ${
                             item.available
                               ? 'bg-white text-primary-700 border border-primary-200'
-                              : 'bg-neutral-100 text-neutral-500 line-through'
+                              : item.available === false ? 'bg-neutral-100 text-neutral-500 line-through' : 'bg-neutral-100 text-neutral-500'
                           }`}
                         >
                           {item.available ? (
                             <CheckCircle className="w-3 h-3" />
-                          ) : (
+                          ) : item.available === false ? (
                             <XCircle className="w-3 h-3" />
-                          )}
+                          ) : null}
                           <span>{item.area.name}</span>
                           {item.available && (
                             <button

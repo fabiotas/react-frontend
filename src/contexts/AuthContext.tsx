@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       
       // Validar token com o servidor (com timeout mais curto)
-      let timeoutId: NodeJS.Timeout;
+      let timeoutId: ReturnType<typeof setTimeout>;
       let isCancelled = false;
 
       // Timeout de 3 segundos para não travar a aplicação
