@@ -1,8 +1,8 @@
-name: Build pilot image
+name: Build AreaHub image
 
 on:
   push:
-    branches: [codex/whatsapp-pilot]
+    branches: [main, codex/whatsapp-pilot]
 
 permissions:
   contents: read
@@ -27,6 +27,6 @@ jobs:
           context: .
           target: production
           push: true
-          tags: ghcr.io/${{ github.repository }}:pilot-${{ github.sha }}
+          tags: ghcr.io/${{ github.repository }}:${{ github.ref_name == 'main' && 'release' || 'pilot' }}-${{ github.sha }}
           build-args: |
             VITE_API_URL=/api
