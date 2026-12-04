@@ -60,9 +60,13 @@ export default function Layout() {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate('/login');
+    } catch {
+      window.alert('Não foi possível encerrar a sessão. Tente novamente.');
+    }
   };
 
   const navItems = [
