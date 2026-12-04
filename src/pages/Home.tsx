@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { areaService } from '../services/areaService';
-import { bookingService } from '../services/bookingService';
-import { Area, Booking } from '../types';
+import { agendaService } from '../services/agendaService';
+import { Area } from '../types';
 import {
   MapPin,
   Users,
@@ -17,7 +17,6 @@ import {
   Car,
   Coffee,
   Waves,
-  ChevronRight,
   Leaf,
   Calendar,
 } from 'lucide-react';
@@ -25,27 +24,16 @@ import { getAreaPreviewImage } from '../utils/areaImage';
 
 export default function Home() {
   const [areas, setAreas] = useState<Area[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [availability, setAvailability] = useState<{ key: string; free: Set<string>; failed: boolean }>();
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const { isAuthenticated, user } = useAuth();
-  const navigate = useNavigate();
 
   useEffect(() => {
     loadAreas();
   }, []);
-
-  useEffect(() => {
-    // Carregar reservas quando houver datas selecionadas e áreas carregadas
-    if (checkIn && checkOut && areas.length > 0 && !isLoading) {
-      loadBookings();
-    } else if (!checkIn || !checkOut) {
-      setBookings([]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkIn, checkOut, areas.length, isLoading]);
 
   const loadAreas = async () => {
     try {
@@ -58,104 +46,23 @@ export default function Home() {
     }
   };
 
-  const loadBookings = useCallback(async () => {
-    if (areas.length === 0) return;
-    
-    try {
-      // Buscar reservas de todas as áreas ativas
-      const activeAreas = areas.filter(a => a.active);
-      const allBookings: Booking[] = [];
-      
-      // Buscar reservas em paralelo (limitado a 10 áreas por vez para não sobrecarregar)
-      const chunks = [];
-      for (let i = 0; i < activeAreas.length; i += 10) {
-        chunks.push(activeAreas.slice(i, i + 10));
-      }
-      
-      for (const chunk of chunks) {
-        const bookingsPromises = chunk.map(area =>
-          bookingService.getBookingsByArea(area._id).catch(() => ({ data: [] }))
-        );
-        const results = await Promise.all(bookingsPromises);
-        results.forEach(result => {
-          allBookings.push(...result.data);
-        });
-      }
-      
-      setBookings(allBookings);
-    } catch (error) {
-      console.error('Erro ao carregar reservas:', error);
-    }
-  }, [areas]);
-
-  // Verificar se área está disponível para o período
-  const isAreaAvailable = (area: Area, startDate: string, endDate: string): boolean => {
-    if (!startDate || !endDate) return true; // Se não tem data, mostra todas
-    if (!area.active) return false;
-
-    const bookingStart = new Date(startDate);
-    const bookingEnd = new Date(endDate);
-
-    // Verificar períodos especiais do tipo pacote
-    const packagePeriods = area.specialPrices?.filter(
-      sp => sp.active && sp.type === 'date_range' && sp.isPackage
-    ) || [];
-
-    for (const packagePeriod of packagePeriods) {
-      if (!packagePeriod.startDate || !packagePeriod.endDate) continue;
-      
-      const periodStart = new Date(packagePeriod.startDate);
-      const periodEnd = new Date(packagePeriod.endDate);
-      
-      // Se o período escolhido está dentro ou sobrepõe um período de pacote
-      if (bookingStart <= periodEnd && bookingEnd >= periodStart) {
-        // Para pacote, deve ser exatamente o período completo
-        if (startDate === packagePeriod.startDate && endDate === packagePeriod.endDate) {
-          // Verificar se já existe reserva neste período
-          const hasBooking = bookings.some(booking => {
-            const bookingAreaId = typeof booking.area === 'string' ? booking.area : booking.area._id;
-            if (bookingAreaId !== area._id) return false;
-            if (booking.status === 'cancelled') return false;
-            
-            const existingStart = new Date(booking.checkIn);
-            const existingEnd = new Date(booking.checkOut);
-            
-            return existingStart.getTime() === periodStart.getTime() && 
-                   existingEnd.getTime() === periodEnd.getTime();
-          });
-          
-          return !hasBooking; // Disponível se não tiver reserva
-        } else {
-          // Não é o período completo, não está disponível
-          return false;
-        }
-      }
-    }
-
-    // Verificar reservas existentes
-    const hasConflict = bookings.some(booking => {
-      const bookingAreaId = typeof booking.area === 'string' ? booking.area : booking.area._id;
-      if (bookingAreaId !== area._id) return false;
-      if (booking.status === 'cancelled') return false;
-      
-      const existingStart = new Date(booking.checkIn);
-      const existingEnd = new Date(booking.checkOut);
-      
-      // Verificar sobreposição
-      return bookingStart < existingEnd && bookingEnd > existingStart;
-    });
-
-    return !hasConflict;
-  };
+  const periodKey = checkIn ? checkIn + '/' + (checkOut || checkIn) : '';
+  const currentAvailability = availability?.key === periodKey ? availability : undefined;
 
   useEffect(() => {
-    // Carregar reservas quando houver datas selecionadas e áreas carregadas
-    if (checkIn && checkOut && areas.length > 0 && !isLoading) {
-      loadBookings();
-    } else if (!checkIn || !checkOut) {
-      setBookings([]);
-    }
-  }, [checkIn, checkOut, areas.length, isLoading, loadBookings]);
+    if (!checkIn || areas.length === 0) return;
+    let cancelled = false;
+    const period = { firstDay: checkIn, lastDay: checkOut || checkIn };
+    void Promise.allSettled(areas.map(area => agendaService.availability(area._id, period))).then(results => {
+      if (cancelled) return;
+      const free = new Set<string>();
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled' && result.value) free.add(areas[index]._id);
+      });
+      setAvailability({ key: periodKey, free, failed: results.some(result => result.status === 'rejected') });
+    });
+    return () => { cancelled = true; };
+  }, [areas, checkIn, checkOut, periodKey]);
 
   const filteredAreas = areas.filter((area) => {
     // Filtro de busca
@@ -168,12 +75,7 @@ export default function Home() {
     
     if (!matchesSearch) return false;
     
-    // Filtro de disponibilidade
-    if (checkIn && checkOut) {
-      return isAreaAvailable(area, checkIn, checkOut);
-    }
-    
-    return true;
+    return !periodKey || (currentAvailability?.free.has(area._id) ?? false);
   });
 
   const formatCurrency = (value: number) => {
@@ -286,14 +188,6 @@ export default function Home() {
     };
   };
 
-  const handleReserve = (areaId: string) => {
-    if (isAuthenticated) {
-      navigate('/bookings', { state: { selectedAreaId: areaId } });
-    } else {
-      navigate('/login');
-    }
-  };
-
   const getAmenityIcon = (amenity: string) => {
     const lower = amenity.toLowerCase();
     if (lower.includes('wifi') || lower.includes('internet')) return Wifi;
@@ -401,14 +295,14 @@ export default function Home() {
                       <div className="relative">
                         <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" />
                         <label className="block text-xs font-medium text-neutral-600 mb-1.5 ml-1">
-                          Check-in
+                          Data inicial
                         </label>
                         <input
                           type="date"
                           value={checkIn}
                           onChange={(e) => {
                             setCheckIn(e.target.value);
-                            if (checkOut && e.target.value >= checkOut) {
+                            if (checkOut && e.target.value > checkOut) {
                               setCheckOut('');
                             }
                           }}
@@ -419,7 +313,7 @@ export default function Home() {
                       <div className="relative">
                         <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" />
                         <label className="block text-xs font-medium text-neutral-600 mb-1.5 ml-1">
-                          Check-out
+                          Último dia (opcional)
                         </label>
                         <input
                           type="date"
@@ -461,6 +355,7 @@ export default function Home() {
               Áreas Disponíveis
             </h2>
             <p className="text-neutral-500 mt-1">
+              {currentAvailability?.failed && <span>Algumas áreas não puderam ser consultadas. </span>}
               {filteredAreas.length} {filteredAreas.length === 1 ? 'área encontrada' : 'áreas encontradas'}
             </p>
           </div>
@@ -471,6 +366,10 @@ export default function Home() {
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-10 h-10 text-primary-600 animate-spin" />
           </div>
+        ) : periodKey && !currentAvailability && areas.length > 0 ? (
+          <p role="status" className="py-8 text-center text-neutral-600">Consultando disponibilidade…</p>
+        ) : currentAvailability?.failed && filteredAreas.length === 0 ? (
+          <p role="status" className="py-8 text-center text-neutral-600">Não foi possível confirmar a disponibilidade.</p>
         ) : filteredAreas.length === 0 ? (
           <div className="glass rounded-2xl text-center py-20 animate-fade-in">
             <HomeIcon className="w-16 h-16 text-neutral-300 mx-auto mb-4" />
@@ -512,8 +411,8 @@ export default function Home() {
                 </Link>
                   
                   {/* Price Badge - Só mostra se tiver datas selecionadas */}
-                  {checkIn && checkOut && (() => {
-                    const priceInfo = calculatePriceForPeriod(area, checkIn, checkOut);
+                  {checkIn && (() => {
+                    const priceInfo = calculatePriceForPeriod(area, checkIn, checkOut || checkIn);
                     
                     return (
                       <div className="absolute top-3 right-3">
@@ -608,13 +507,6 @@ export default function Home() {
                       >
                         Ver detalhes
                       </Link>
-                      <button
-                        onClick={() => handleReserve(area._id)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary-100 text-primary-700 text-sm font-medium hover:bg-primary-200 transition-colors"
-                      >
-                        Reservar
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
                     </div>
                   </div>
                 </div>

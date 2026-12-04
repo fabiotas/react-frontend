@@ -1,0 +1,20 @@
+name: Pilot checks
+
+on:
+  pull_request:
+    branches: [main, codex/whatsapp-pilot]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  pilot-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm run build

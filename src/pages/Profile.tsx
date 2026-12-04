@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { authService } from '../services/authService';
 import { userService } from '../services/userService';
 import { useToast } from '../components/Toast';
+import WhatsAppProfile from '../components/WhatsAppProfile';
 import {
   User,
   Mail,
@@ -219,6 +220,8 @@ export default function Profile() {
           </div>
         </form>
       </div>
+
+      <WhatsAppProfile />
 
       {/* Password Card */}
       <div className="glass rounded-2xl p-6 animate-slide-up delay-200">

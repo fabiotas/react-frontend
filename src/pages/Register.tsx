@@ -63,7 +63,7 @@ export default function Register() {
     setError('');
 
     try {
-      await register({ name, email, password });
+      const registered = await register({ name, email, password });
       
       // Mostrar tela de sucesso com informação sobre o email
       // A mensagem do backend já informa sobre o email: "Usuario registrado com sucesso. Um email de boas-vindas foi enviado."
@@ -72,16 +72,7 @@ export default function Register() {
       
       // Redirecionar após 3 segundos para dar tempo de ver a mensagem
       setTimeout(() => {
-        const storedUserRaw = localStorage.getItem('user');
-        let approvalStatus: string | undefined;
-        if (storedUserRaw) {
-          try {
-            const parsed = JSON.parse(storedUserRaw);
-            approvalStatus = parsed?.approvalStatus;
-          } catch {
-            approvalStatus = undefined;
-          }
-        }
+        const approvalStatus = registered.data.user.approvalStatus;
 
         if (approvalStatus && approvalStatus !== 'approved') {
           navigate(`/login?approvalStatus=${encodeURIComponent(approvalStatus)}`);
