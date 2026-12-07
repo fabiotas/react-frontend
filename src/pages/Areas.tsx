@@ -108,26 +108,18 @@ export default function Areas() {
     amenities: string[];
     images: string[];
     shareImageIndex?: number;
-    shareImage?: string;
+    shareImage?: string | null;
     faqs: FAQ[];
   }) => {
-    try {
-      if (editingArea) {
-        await areaService.updateArea(editingArea._id, data);
-        showToast('Área atualizada com sucesso', 'success');
-      } else {
-        await areaService.createArea(data);
-        showToast('Área criada com sucesso', 'success');
-      }
-      handleCloseWizard();
-      loadAreas();
-    } catch {
-      showToast(
-        editingArea ? 'Erro ao atualizar área' : 'Erro ao criar área',
-        'error'
-      );
-      throw new Error('Erro ao salvar');
+    if (editingArea) {
+      await areaService.updateArea(editingArea._id, data);
+      showToast('Área atualizada com sucesso', 'success');
+    } else {
+      await areaService.createArea(data);
+      showToast('Área criada com sucesso', 'success');
     }
+    handleCloseWizard();
+    loadAreas();
   };
 
   const filteredAreas = areas.filter(

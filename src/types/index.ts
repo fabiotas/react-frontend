@@ -84,7 +84,8 @@ export interface Area {
   amenities: string[];
   images: string[];
   shareImageIndex?: number;
-  shareImage?: string;
+  customShareImage?: string | null;
+  shareImage?: string | null;
   faqs?: FAQ[];
   specialPrices?: SpecialPrice[];
   owner: string | User;
@@ -107,7 +108,7 @@ export interface CreateAreaData {
   amenities?: string[];
   images?: string[];
   shareImageIndex?: number;
-  shareImage?: string;
+  shareImage?: string | null;
   faqs?: FAQ[];
   specialPrices?: SpecialPrice[];
 }
@@ -125,7 +126,7 @@ export interface UpdateAreaData {
   amenities?: string[];
   images?: string[];
   shareImageIndex?: number;
-  shareImage?: string;
+  shareImage?: string | null;
   faqs?: FAQ[];
   specialPrices?: SpecialPrice[];
   approvalStatus?: 'pending' | 'approved' | 'rejected';

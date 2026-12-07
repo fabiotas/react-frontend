@@ -1,3 +1,4 @@
+import { getAreaPreviewImage } from '../utils/areaImage';
 import { useRef, useEffect, useState } from 'react';
 import { Area } from '../types';
 import { Download, X, Loader2, Share2 } from 'lucide-react';
@@ -25,23 +26,7 @@ export default function ShareableImage({ area, startDate, endDate, isOpen, onClo
 
   useEffect(() => {
     if (isOpen) {
-      // Carregar imagem para compartilhamento:
-      // 1. Se houver shareImage (imagem específica de compartilhamento), usar ela
-      // 2. Se houver shareImageIndex definido, usar images[shareImageIndex]
-      // 3. Caso contrário, usar images[0] como fallback
-      let areaImage: string | null = null;
-      
-      if (area.shareImage) {
-        areaImage = area.shareImage;
-      } else if (area.shareImageIndex !== undefined && area.images && area.images.length > 0) {
-        const index = area.shareImageIndex;
-        if (index >= 0 && index < area.images.length) {
-          areaImage = area.images[index];
-        }
-      } else if (area.images && area.images.length > 0) {
-        areaImage = area.images[0];
-      }
-      
+      const areaImage = getAreaPreviewImage(area);
       if (areaImage) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
