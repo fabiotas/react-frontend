@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { bookingService } from '../services/bookingService';
+import { bookingService, type CalendarRental } from '../services/bookingService';
 import { Booking, Area, Guest, User } from '../types';
 import { useToast } from '../components/Toast';
 import {
@@ -26,6 +26,8 @@ import {
 export default function Bookings() {
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [ownerBookings, setOwnerBookings] = useState<Booking[]>([]);
+  const [calendarRentals, setCalendarRentals] = useState<CalendarRental[]>([]);
+  const [rentalsUnavailable, setRentalsUnavailable] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'my' | 'owner'>('my');
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
@@ -38,12 +40,15 @@ export default function Bookings() {
 
   const loadData = async () => {
     try {
-      const [myRes, ownerRes] = await Promise.all([
+      const [myRes, ownerRes, rentalsRes] = await Promise.all([
         bookingService.getMyBookings(),
         bookingService.getBookingsForMyAreas(),
+        bookingService.getCalendarRentalsForMyAreas().catch(() => null),
       ]);
       setMyBookings(myRes.data);
       setOwnerBookings(ownerRes.data);
+      setCalendarRentals(rentalsRes?.data ?? []);
+      setRentalsUnavailable(!rentalsRes);
     } catch (error: any) {
       // Não mostrar toast para erros 500 (problema no servidor)
       if (error.response?.status !== 500) {
@@ -52,6 +57,7 @@ export default function Bookings() {
       // Manter arrays vazios em caso de erro
       setMyBookings([]);
       setOwnerBookings([]);
+      setRentalsUnavailable(true);
     } finally {
       setIsLoading(false);
     }
@@ -144,6 +150,8 @@ export default function Bookings() {
   };
 
   const currentBookings = activeTab === 'my' ? myBookings : ownerBookings;
+  const currentRentals = activeTab === 'owner' ? calendarRentals : [];
+  const formatCalendarDay = (day: string) => day.split('-').reverse().join('/');
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -178,9 +186,13 @@ export default function Bookings() {
               : 'text-neutral-500 hover:text-neutral-700 hover:bg-neutral-50'
           }`}
         >
-          Reservas Recebidas ({ownerBookings.length})
+          Reservas Recebidas ({ownerBookings.length + calendarRentals.length})
         </button>
       </div>
+
+      {activeTab === 'owner' && rentalsUnavailable && (
+        <p role="status" className="text-sm text-neutral-600">Não foi possível carregar as locações da agenda.</p>
+      )}
 
       {/* Bookings List */}
       <div className="animate-slide-up delay-200">
@@ -188,13 +200,32 @@ export default function Bookings() {
           <div className="glass rounded-2xl flex items-center justify-center py-12">
             <Loader2 className="w-8 h-8 text-primary-600 animate-spin" />
           </div>
-        ) : currentBookings.length === 0 ? (
+        ) : currentBookings.length === 0 && currentRentals.length === 0 ? (
           <div className="glass rounded-2xl text-center py-12">
             <Calendar className="w-12 h-12 text-neutral-300 mx-auto mb-4" />
             <p className="text-neutral-600">Nenhuma reserva encontrada</p>
           </div>
         ) : (
           <div className="space-y-4">
+            {currentRentals.map(rental => (
+              <article key={rental._id} className="glass rounded-2xl p-6 space-y-2">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h3 className="font-display font-bold text-lg text-neutral-800">{rental.areaName}</h3>
+                  {getStatusBadge('confirmed')}
+                </div>
+                <p className="text-sm text-neutral-600">
+                  Locação na agenda · {formatCalendarDay(rental.firstDay)}
+                  {rental.lastDay !== rental.firstDay && ' a ' + formatCalendarDay(rental.lastDay)} · Dia inteiro
+                </p>
+                {rental.renterPhone ? (
+                  <a href={'tel:' + rental.renterPhone} className="inline-flex items-center gap-2 text-sm text-primary-700 underline">
+                    <Phone className="w-4 h-4" aria-hidden="true" /> {formatPhone(rental.renterPhone)}
+                  </a>
+                ) : (
+                  <p className="text-sm text-neutral-500">Contato não informado</p>
+                )}
+              </article>
+            ))}
             {currentBookings.map((booking) => {
               const area = booking.area as Area;
               const isExternalBooking = booking.guestModel === 'Guest';
