@@ -7,6 +7,14 @@ interface BookingsResponse {
   data: Booking[];
 }
 
+export interface CalendarRental {
+  _id: string;
+  areaName: string;
+  firstDay: string;
+  lastDay: string;
+  renterPhone?: string;
+}
+
 export const bookingService = {
   // Obter minhas reservas (como hóspede)
   async getMyBookings(): Promise<BookingsResponse> {
@@ -17,6 +25,11 @@ export const bookingService = {
   // Obter reservas das minhas áreas (como proprietário)
   async getBookingsForMyAreas(): Promise<BookingsResponse> {
     const response = await api.get<BookingsResponse>('/bookings/owner');
+    return response.data;
+  },
+
+  async getCalendarRentalsForMyAreas(): Promise<ApiResponse<CalendarRental[]>> {
+    const response = await api.get<ApiResponse<CalendarRental[]>>('/bookings/owner/calendar-rentals');
     return response.data;
   },
 
