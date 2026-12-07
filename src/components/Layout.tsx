@@ -73,6 +73,7 @@ export default function Layout() {
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/areas', icon: Home, label: 'Minhas Áreas' },
     { to: '/special-prices', icon: Tag, label: 'Preços Especiais' },
+    { to: '/visitas', icon: Calendar, label: 'Visitas' },
     { to: '/bookings', icon: Calendar, label: 'Reservas' },
     ...(hasOwnedAreas ? [{ to: '/external-booking', icon: UserPlus, label: 'Reserva Externa' }] : []),
     ...(user?.role === 'admin'

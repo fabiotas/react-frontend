@@ -1,3 +1,4 @@
+import Visits from './pages/Visits';
 import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
@@ -75,6 +76,7 @@ function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/areas" element={<Areas />} />
           <Route path="/special-prices" element={<SpecialPrices />} />
+          <Route path="/visitas" element={<Visits />} />
           <Route path="/bookings" element={<Bookings />} />
           <Route path="/external-booking" element={<ExternalBooking />} />
           <Route path="/users" element={<Users />} />
