@@ -1,8 +1,23 @@
+import { isAxiosError } from 'axios';
 import { useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight, Upload, Image as ImageIcon, Trash2, Plus, Loader2, Share2 } from 'lucide-react';
 import { Area, FAQ } from '../types';
 import { uploadService } from '../services/uploadService';
 import { useToast } from './Toast';
+
+const IMAGE_TYPES = 'image/jpeg,image/png,image/webp,image/gif';
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const SECTIONS = ['Dados da área', 'Fotos e compartilhamento', 'Perguntas frequentes'];
+
+function formError(error: unknown, fallback: string): string {
+  if (isAxiosError(error)) {
+    const data = error.response?.data;
+    if (error.response?.status === 413) return 'O arquivo excede o limite de 5 MB.';
+    const message = data?.errors?.[0]?.msg ?? data?.message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return fallback;
+}
 
 interface AreaWizardProps {
   isOpen: boolean;
@@ -20,7 +35,7 @@ interface AreaWizardProps {
     amenities: string[];
     images: string[];
     shareImageIndex?: number;
-    shareImage?: string;
+    shareImage?: string | null;
     faqs: FAQ[];
   }) => Promise<void>;
   editingArea?: Area | null;
@@ -28,6 +43,8 @@ interface AreaWizardProps {
 
 export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }: AreaWizardProps) {
   const [currentStep, setCurrentStep] = useState(1);
+  const [saveError, setSaveError] = useState('');
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { showToast, ToastContainer } = useToast();
 
@@ -76,9 +93,8 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
         setImages(areaImages);
         setFaqs(editingArea.faqs || []);
         setShareImageIndex(editingArea.shareImageIndex ?? 0);
-        setShareImage(editingArea.shareImage || '');
-        // Se tiver shareImage ou não tiver imagens, usar imagem específica
-        setUseCustomShareImage(!!editingArea.shareImage || areaImages.length === 0);
+        setShareImage(editingArea.customShareImage || '');
+        setUseCustomShareImage(Boolean(editingArea.customShareImage));
       } else {
         // Reset para novo cadastro
         setBasicInfo({
@@ -99,6 +115,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
         setShareImage('');
         setUseCustomShareImage(false);
       }
+      setSaveError('');
       setCurrentStep(1);
     }
   }, [isOpen, editingArea]);
@@ -117,14 +134,14 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
     if (!files || files.length === 0) return;
 
       for (const file of Array.from(files)) {
-        if (!file.type.startsWith('image/')) {
+        if (!IMAGE_TYPES.split(',').includes(file.type)) {
           showToast('Apenas arquivos de imagem são permitidos', 'error');
           continue;
         }
 
-        // Validar tamanho do arquivo (10MB)
-        if (file.size > 10 * 1024 * 1024) {
-          showToast(`Arquivo ${file.name} excede 10MB`, 'error');
+        // Validar tamanho do arquivo (5 MB)
+        if (file.size > MAX_IMAGE_BYTES) {
+          showToast(`Arquivo ${file.name} excede 5 MB`, 'error');
           continue;
         }
 
@@ -141,9 +158,9 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
             }
             return newImages;
           });
-          showToast('Imagem enviada com sucesso', 'success');
+          showToast('Foto enviada. Salve para atualizar a área.', 'success');
         } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
+          const errorMessage = formError(error, 'Não foi possível enviar a imagem. Tente novamente.');
           showToast(`Erro ao enviar ${fileName}: ${errorMessage}`, 'error');
         } finally {
           setUploadingImages((prev: string[]) => prev.filter((name: string) => name !== fileName));
@@ -158,9 +175,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
     const newImages = images.filter((_: string, i: number) => i !== index);
     setImages(newImages);
 
-    if (newImages.length === 0) {
-      setShareImageIndex(0);
-    } else if (shareImageIndex >= newImages.length) {
+    if (newImages.length === 0 || index === shareImageIndex) {
       setShareImageIndex(0);
     } else if (index < shareImageIndex) {
       setShareImageIndex(shareImageIndex - 1);
@@ -172,14 +187,15 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
   const handleShareImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.currentTarget.value = '';
 
-    if (!file.type.startsWith('image/')) {
+    if (!IMAGE_TYPES.split(',').includes(file.type)) {
       showToast('Apenas arquivos de imagem são permitidos', 'error');
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      showToast('Arquivo excede 10MB', 'error');
+    if (file.size > MAX_IMAGE_BYTES) {
+      showToast('Arquivo excede 5 MB', 'error');
       return;
     }
 
@@ -188,9 +204,9 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
       const imageUrl = await uploadService.uploadSingle(file, 'areas');
       setShareImage(imageUrl);
       setUseCustomShareImage(true);
-      showToast('Imagem de compartilhamento enviada com sucesso', 'success');
+      showToast('Imagem enviada. Salve para atualizar a prévia pública.', 'success');
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
+      const errorMessage = formError(error, 'Não foi possível enviar a imagem. Tente novamente.');
       showToast(`Erro ao enviar imagem: ${errorMessage}`, 'error');
     } finally {
       setUploadingShareImage(false);
@@ -198,10 +214,9 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
     }
   };
 
-  const handleRemoveShareImage = async () => {
+  const handleRemoveShareImage = () => {
     setShareImage('');
     setUseCustomShareImage(false);
-    showToast('Imagem de compartilhamento removida', 'success');
   };
 
   const handleAddFAQ = () => {
@@ -218,24 +233,23 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
     setFaqs(updated);
   };
 
+  const busy = isSubmitting || uploadingShareImage || uploadingImages.length > 0;
+  const preview = useCustomShareImage ? shareImage : images[shareImageIndex];
+  useEffect(() => setPreviewFailed(false), [preview, isOpen]);
+
+  const validateBasicInfo = () => {
+    if (basicInfo.name.trim().length < 2) return 'Informe um nome com pelo menos dois caracteres.';
+    if (!basicInfo.description.trim()) return 'Informe a descrição da área.';
+    if (!basicInfo.address.trim()) return 'Informe o endereço da área.';
+    if (!Number.isFinite(basicInfo.pricePerDay) || basicInfo.pricePerDay <= 0) return 'Informe um preço por dia maior que zero.';
+    if (!Number.isInteger(basicInfo.maxGuests) || basicInfo.maxGuests < 1) return 'Informe uma capacidade de pelo menos uma pessoa.';
+    return '';
+  };
+
   const handleNext = () => {
-    if (currentStep === 1) {
-      // Validar etapa 1
-      if (!basicInfo.name || !basicInfo.description || !basicInfo.address) {
-        showToast('Preencha todos os campos obrigatórios', 'error');
-        return;
-      }
-      if (basicInfo.pricePerDay <= 0) {
-        showToast('O preço por dia deve ser maior que zero', 'error');
-        return;
-      }
-      if (basicInfo.maxGuests < 1) {
-        showToast('O número máximo de hóspedes deve ser pelo menos 1', 'error');
-        return;
-      }
-    }
-    // Etapa 2 e 3 não têm validação obrigatória
-    setCurrentStep(currentStep + 1);
+    const problem = currentStep === 1 ? validateBasicInfo() : '';
+    setSaveError(problem);
+    if (!problem) setCurrentStep(currentStep + 1);
   };
 
   const handlePrevious = () => {
@@ -243,6 +257,14 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
   };
 
   const handleSubmit = async () => {
+    if (busy) return;
+    const problem = validateBasicInfo();
+    if (problem || (useCustomShareImage && !shareImage)) {
+      setCurrentStep(problem ? 1 : 2);
+      setSaveError(problem || 'Envie uma imagem exclusiva ou escolha uma foto da galeria.');
+      return;
+    }
+    setSaveError('');
     setIsSubmitting(true);
     try {
       const amenitiesArray = basicInfo.amenities
@@ -250,13 +272,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
         .map((a: string) => a.trim())
         .filter((a: string) => a.length > 0);
 
-      // Preparar dados de compartilhamento
-      const shareData: { shareImageIndex?: number; shareImage?: string } = {};
-      if (useCustomShareImage && shareImage) {
-        shareData.shareImage = shareImage;
-      } else if (!useCustomShareImage && images.length > 0) {
-        shareData.shareImageIndex = shareImageIndex;
-      }
+      const shareData = { shareImage: useCustomShareImage ? shareImage : null, shareImageIndex };
 
       // Filtrar FAQs válidos (com pergunta e resposta preenchidas)
       const validFaqs = faqs.filter((faq: FAQ) => faq.question.trim() && faq.answer.trim());
@@ -275,7 +291,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
         amenities: string[];
         images: string[];
         shareImageIndex?: number;
-        shareImage?: string;
+        shareImage?: string | null;
         faqs: FAQ[];
       } = {
         name: basicInfo.name,
@@ -312,8 +328,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
       
       // Reset será feito pelo useEffect quando o modal fechar
     } catch (error) {
-      // Erro já é tratado no onComplete, apenas re-throw para não resetar o form
-      throw error;
+      setSaveError(formError(error, 'Não foi possível salvar a área. Tente novamente.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -333,18 +348,29 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                 {editingArea ? 'Editar Área' : 'Nova Área'}
               </h2>
               <p className="text-sm text-neutral-500 mt-1">
-                Etapa {currentStep} de 3
+                {editingArea ? SECTIONS[currentStep - 1] : `Etapa ${currentStep} de 3`}
               </p>
             </div>
             <button
-              onClick={onClose}
+              onClick={onClose} disabled={busy}
               className="p-2 rounded-lg text-neutral-500 hover:text-neutral-700 hover:bg-neutral-100 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Progress Bar */}
+          {editingArea && (
+            <nav aria-label="Seções da edição" className="mb-6 flex flex-wrap gap-2">
+              {SECTIONS.map((section, index) => (
+                <button key={section} type="button" aria-current={currentStep === index + 1 ? 'step' : undefined}
+                  onClick={() => setCurrentStep(index + 1)}
+                  className={currentStep === index + 1 ? 'px-3 py-2 rounded-lg bg-primary-100 text-primary-800 font-medium' : 'px-3 py-2 rounded-lg hover:bg-neutral-100'}>
+                  {section}
+                </button>
+              ))}
+            </nav>
+          )}
+          {!editingArea && (
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2">
               {[1, 2, 3].map((step) => (
@@ -363,6 +389,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
             </div>
           </div>
 
+          )}
           {/* Step 1: Informações Básicas */}
           {currentStep === 1 && (
             <div className="space-y-4">
@@ -539,8 +566,9 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                   type="file"
                   id="image-upload"
                   multiple
-                  accept="image/*"
+                  accept={IMAGE_TYPES}
                   onChange={handleImageUpload}
+                  disabled={busy}
                   className="hidden"
                 />
                 <label
@@ -550,10 +578,10 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                   <Upload className="w-12 h-12 text-neutral-400" />
                   <div>
                     <span className="text-primary-600 font-medium">Clique para enviar</span>
-                    <span className="text-neutral-500"> ou arraste as imagens aqui</span>
+                    <span className="text-neutral-500"></span>
                   </div>
                   <p className="text-xs text-neutral-400">
-                    PNG, JPG, GIF até 10MB
+                    JPEG, PNG, WebP ou GIF até 5 MB
                   </p>
                 </label>
               </div>
@@ -570,121 +598,37 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                 </div>
               )}
 
-              {/* Seção de Imagem de Compartilhamento */}
-              <div className="bg-primary-50 border border-primary-200 rounded-xl p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Share2 className="w-5 h-5 text-primary-600" />
-                    <h3 className="font-semibold text-neutral-800">Imagem de Compartilhamento</h3>
-                  </div>
-                  {images.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <label className="flex items-center gap-2 text-sm text-neutral-600 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={useCustomShareImage}
-                          onChange={(e) => {
-                            setUseCustomShareImage(e.target.checked);
-                            if (!e.target.checked) {
-                              setShareImage('');
-                            }
-                          }}
-                          className="rounded"
-                        />
-                        <span>Usar imagem específica</span>
-                      </label>
-                    </div>
-                  )}
+              <section className="bg-primary-50 border border-primary-200 rounded-xl p-4">
+                <h3 className="flex items-center gap-2 font-semibold text-neutral-800">
+                  <Share2 className="w-5 h-5 text-primary-600" /> Imagem de compartilhamento
+                </h3>
+                <div className="my-3 flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="share-mode" checked={!useCustomShareImage} disabled={busy} onChange={handleRemoveShareImage} />
+                    Usar foto da galeria
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="share-mode" checked={useCustomShareImage} disabled={busy} onChange={() => setUseCustomShareImage(true)} />
+                    Enviar imagem exclusiva
+                  </label>
                 </div>
-                <p className="text-sm text-neutral-600 mb-3">
-                  {useCustomShareImage 
-                    ? 'Faça upload de uma imagem específica para compartilhamento em redes sociais'
-                    : images.length > 0
-                    ? 'Selecione qual imagem será exibida quando a área for compartilhada em redes sociais'
-                    : 'Faça upload de uma imagem específica para compartilhamento em redes sociais (ou adicione imagens primeiro)'}
-                </p>
-                
-                {useCustomShareImage || images.length === 0 ? (
-                  <div className="space-y-3">
-                    {shareImage ? (
-                      <div className="relative">
-                        <img
-                          src={shareImage}
-                          alt="Imagem de compartilhamento"
-                          className="w-full h-48 object-cover rounded-lg border-2 border-primary-500"
-                          onError={(e) => {
-                            const target = e.target as HTMLImageElement;
-                            target.style.display = 'none';
-                          }}
-                        />
-                        <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-primary-600 text-white text-sm font-medium flex items-center gap-2">
-                          <Share2 className="w-4 h-4" />
-                          Imagem de Compartilhamento
-                        </div>
-                        <button
-                          onClick={handleRemoveShareImage}
-                          className="absolute top-2 left-2 p-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
-                          title="Remover imagem"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="border-2 border-dashed border-primary-300 rounded-xl p-6 text-center">
-                        <input
-                          type="file"
-                          id="share-image-upload"
-                          accept="image/*"
-                          onChange={handleShareImageUpload}
-                          className="hidden"
-                          disabled={uploadingShareImage}
-                        />
-                        <label
-                          htmlFor="share-image-upload"
-                          className={`cursor-pointer flex flex-col items-center gap-3 ${uploadingShareImage ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        >
-                          {uploadingShareImage ? (
-                            <>
-                              <Loader2 className="w-12 h-12 text-primary-600 animate-spin" />
-                              <span className="text-primary-600 font-medium">Enviando imagem...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Upload className="w-12 h-12 text-primary-400" />
-                              <div>
-                                <span className="text-primary-600 font-medium">Clique para enviar</span>
-                                <span className="text-neutral-500"> uma imagem específica para compartilhamento</span>
-                              </div>
-                              <p className="text-xs text-neutral-400">
-                                PNG, JPG, GIF até 10MB
-                              </p>
-                            </>
-                          )}
-                        </label>
-                      </div>
-                    )}
-                  </div>
+                {preview && !previewFailed ? (
+                  <img src={preview} onError={() => setPreviewFailed(true)} alt="Prévia da imagem de compartilhamento"
+                    className="w-full aspect-[1.91/1] max-h-64 object-cover rounded-lg border border-primary-300" />
                 ) : (
-                  images[shareImageIndex] && (
-                    <div className="relative">
-                      <img
-                        src={images[shareImageIndex]}
-                        alt="Imagem de compartilhamento selecionada"
-                        className="w-full h-48 object-cover rounded-lg border-2 border-primary-500"
-                        onError={(e) => {
-                          console.error('Erro ao carregar imagem de compartilhamento:', images[shareImageIndex]);
-                          const target = e.target as HTMLImageElement;
-                          target.style.display = 'none';
-                        }}
-                      />
-                      <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-primary-600 text-white text-sm font-medium flex items-center gap-2">
-                        <Share2 className="w-4 h-4" />
-                        Imagem de Compartilhamento
-                      </div>
-                    </div>
-                  )
+                  <p className="text-sm text-neutral-600">{previewFailed ? 'Não foi possível carregar a prévia desta imagem.' : 'Nenhuma imagem selecionada.'}</p>
                 )}
-              </div>
+                {useCustomShareImage && (
+                  <div className="mt-3">
+                    <label className="block text-sm font-medium text-neutral-800" htmlFor="share-image-upload">
+                      {uploadingShareImage ? 'Enviando imagem...' : shareImage ? 'Trocar imagem exclusiva' : 'Escolher imagem exclusiva'}
+                    </label>
+                    <input type="file" id="share-image-upload" accept={IMAGE_TYPES} onChange={handleShareImageUpload} disabled={busy}
+                      className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary-100 file:px-3 file:py-2 file:text-primary-800" />
+                    <p className="mt-1 text-xs text-neutral-600">JPEG, PNG, WebP ou GIF até 5 MB.</p>
+                  </div>
+                )}
+              </section>
 
               {images.length > 0 && (
                 <div className="space-y-4">
@@ -699,12 +643,11 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                               ? 'ring-2 ring-primary-500 ring-offset-2' 
                               : ''
                           }`}
-                          onClick={() => {
-                            if (!useCustomShareImage) {
-                              setShareImageIndex(index);
-                            }
-                          }}
                         >
+                          <button type="button" className="block w-full rounded-xl"
+                            aria-label={'Usar foto ' + (index + 1) + ' para compartilhamento'}
+                            aria-pressed={!useCustomShareImage && shareImageIndex === index}
+                            disabled={busy || useCustomShareImage} onClick={() => setShareImageIndex(index)}>
                           <img
                             src={imageUrl}
                             alt={`Área ${index + 1}`}
@@ -716,6 +659,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                             }}
                             loading="lazy"
                           />
+                          </button>
                           {!useCustomShareImage && shareImageIndex === index && (
                             <div className="absolute top-2 left-2 px-2 py-1 rounded-lg bg-primary-600 text-white text-xs font-medium flex items-center gap-1">
                               <Share2 className="w-3 h-3" />
@@ -723,11 +667,8 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                             </div>
                           )}
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemoveImage(index);
-                            }}
-                            className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                            type="button" disabled={busy} onClick={() => handleRemoveImage(index)}
+                            className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-lg"
                             title="Remover imagem"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -819,13 +760,14 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
             </div>
           )}
 
+          {saveError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{saveError}</p>}
           {/* Navigation Buttons */}
-          <div className="flex gap-3 pt-6 mt-6 border-t border-neutral-200">
-            {currentStep > 1 && (
+          <div className="sticky bottom-0 flex flex-wrap gap-3 py-3 mt-6 border-t border-neutral-200 bg-white">
+            {!editingArea && currentStep > 1 && (
               <button
                 type="button"
                 onClick={handlePrevious}
-                className="flex items-center gap-2 px-4 py-3 rounded-xl border border-neutral-300 text-neutral-600 font-semibold hover:bg-neutral-50 transition-colors"
+                className="flex items-center gap-2 px-3 sm:px-4 py-3 rounded-xl border border-neutral-300 text-neutral-600 font-semibold hover:bg-neutral-50 transition-colors"
               >
                 <ChevronLeft className="w-5 h-5" />
                 Voltar
@@ -833,12 +775,12 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={onClose} disabled={busy}
               className="flex-1 py-3 px-4 rounded-xl border border-neutral-300 text-neutral-600 font-semibold hover:bg-neutral-50 transition-colors"
             >
               Cancelar
             </button>
-            {currentStep < 3 ? (
+            {!editingArea && currentStep < 3 ? (
               <button
                 type="button"
                 onClick={handleNext}
@@ -851,7 +793,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={isSubmitting}
+                disabled={busy}
                 className="flex items-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 text-white font-semibold hover:from-primary-700 hover:to-primary-800 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
