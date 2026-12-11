@@ -26,6 +26,7 @@ interface AreaWizardProps {
     name: string;
     description: string;
     address: string;
+    coordinates?: Area['coordinates'];
     bairro?: string;
     nomeCidade?: string;
     whatsapp?: string;
@@ -53,6 +54,8 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
     name: '',
     description: '',
     address: '',
+    latitude: '',
+    longitude: '',
     bairro: '',
     nomeCidade: '',
     whatsapp: '',
@@ -81,6 +84,8 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
           name: editingArea.name || '',
           description: editingArea.description || '',
           address: editingArea.address || '',
+          latitude: editingArea.coordinates?.latitude.toString() ?? '',
+          longitude: editingArea.coordinates?.longitude.toString() ?? '',
           bairro: editingArea.bairro || '',
           nomeCidade: editingArea.nomeCidade || '',
           whatsapp: editingArea.whatsapp || '',
@@ -101,6 +106,8 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
           name: '',
           description: '',
           address: '',
+          latitude: '',
+          longitude: '',
           bairro: '',
           nomeCidade: '',
           whatsapp: '',
@@ -241,6 +248,13 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
     if (basicInfo.name.trim().length < 2) return 'Informe um nome com pelo menos dois caracteres.';
     if (!basicInfo.description.trim()) return 'Informe a descrição da área.';
     if (!basicInfo.address.trim()) return 'Informe o endereço da área.';
+    const latitude = basicInfo.latitude.trim().replace(',', '.');
+    const longitude = basicInfo.longitude.trim().replace(',', '.');
+    if ((latitude || longitude) &&
+        (!/^-?\d+(\.\d+)?$/.test(latitude) || Math.abs(Number(latitude)) > 90 ||
+         !/^-?\d+(\.\d+)?$/.test(longitude) || Math.abs(Number(longitude)) > 180)) {
+      return 'Informe latitude e longitude válidas ou deixe os dois campos vazios.';
+    }
     if (!Number.isFinite(basicInfo.pricePerDay) || basicInfo.pricePerDay <= 0) return 'Informe um preço por dia maior que zero.';
     if (!Number.isInteger(basicInfo.maxGuests) || basicInfo.maxGuests < 1) return 'Informe uma capacidade de pelo menos uma pessoa.';
     return '';
@@ -282,6 +296,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
         name: string;
         description: string;
         address: string;
+        coordinates?: Area['coordinates'];
         bairro?: string;
         nomeCidade?: string;
         whatsapp?: string;
@@ -297,6 +312,10 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
         name: basicInfo.name,
         description: basicInfo.description,
         address: basicInfo.address,
+        coordinates: basicInfo.latitude.trim() && basicInfo.longitude.trim() ? {
+          latitude: Number(basicInfo.latitude.replace(',', '.')),
+          longitude: Number(basicInfo.longitude.replace(',', '.')),
+        } : null,
         pricePerDay: basicInfo.pricePerDay,
         maxGuests: basicInfo.maxGuests,
         amenities: amenitiesArray,
@@ -464,6 +483,28 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
                   />
                 </div>
               </div>
+
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-neutral-700">Localização da área no mapa (opcional)</legend>
+                <p id="area-coordinates-help" className="text-xs text-neutral-600">
+                  Copie a latitude e a longitude do ponto no mapa. As coordenadas ficam visíveis no catálogo e permitem que a área apareça nas buscas próximas.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  {(['latitude', 'longitude'] as const).map(field => (
+                    <label key={field} className="text-sm text-neutral-700">
+                      {field === 'latitude' ? 'Latitude' : 'Longitude'}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={basicInfo[field]}
+                        aria-describedby="area-coordinates-help"
+                        onChange={event => setBasicInfo({ ...basicInfo, [field]: event.target.value })}
+                        className="mt-1 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
 
               <div className="space-y-2">
                 <label className="block text-sm font-medium text-neutral-700">
