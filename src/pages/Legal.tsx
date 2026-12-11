@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
 import { currentTermsVersion } from '../utils/legalTerms';
 
-const operator = import.meta.env.VITE_LEGAL_OPERATOR?.trim();
-const operatorDetails = import.meta.env.VITE_LEGAL_OPERATOR_DETAILS?.trim();
-const privacyEmail = import.meta.env.VITE_PRIVACY_EMAIL?.trim();
+const operator = import.meta.env.VITE_LEGAL_OPERATOR?.trim() || 'Santana Suporte Técnico Ltda.';
+const operatorDetails = import.meta.env.VITE_LEGAL_OPERATOR_DETAILS?.trim() || 'CNPJ 29.693.937/0001-71 · Rua Agostinho Vendrusculo, 1413, Parque São Sebastião, Ribeirão Preto/SP, CEP 14093-240';
+const privacyEmail = import.meta.env.VITE_PRIVACY_EMAIL?.trim() || 'fabiotas9@gmail.com';
 
 export default function Legal({ privacy = false }: { privacy?: boolean }) {
   return (
@@ -16,17 +16,11 @@ export default function Legal({ privacy = false }: { privacy?: boolean }) {
       <article className="mt-6 space-y-5 rounded-2xl bg-white p-5 text-neutral-800 sm:p-8">
         <h1 className="text-3xl font-bold">{privacy ? 'Política de Privacidade' : 'Termos de Uso'}</h1>
         <p className="text-sm text-neutral-600">Versão {currentTermsVersion}</p>
-        {operator && privacyEmail ? (
-          <address className="not-italic">
-            <p>{operator}</p>
-            {operatorDetails && <p>{operatorDetails}</p>}
-            <a className="text-primary-800 underline" href={`mailto:${privacyEmail}`}>{privacyEmail}</a>
-          </address>
-        ) : (
-          <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-            Minuta para revisão. A identificação do operador e o canal de contato serão preenchidos antes da publicação.
-          </p>
-        )}
+        <address className="not-italic">
+          <p>{operator}</p>
+          <p>{operatorDetails}</p>
+          <a className="text-primary-800 underline" href={'mailto:' + privacyEmail}>{privacyEmail}</a>
+        </address>
         {privacy ? (
           <>
             <section>
