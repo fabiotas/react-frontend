@@ -358,12 +358,13 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
   return (
     <>
       <ToastContainer />
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-sm animate-fade-in">
-        <div className="glass rounded-2xl w-full max-w-3xl p-6 animate-slide-up max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-neutral-900/50 backdrop-blur-sm animate-fade-in">
+        <div role="dialog" aria-modal="true" aria-labelledby="area-wizard-title" className="glass flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col rounded-2xl shadow-2xl sm:max-h-[90dvh]">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-2 sm:px-6 sm:pt-6">
           {/* Header */}
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h2 className="font-display text-xl font-bold text-neutral-800">
+              <h2 id="area-wizard-title" className="font-display text-xl font-bold text-neutral-800">
                 {editingArea ? 'Editar Área' : 'Nova Área'}
               </h2>
               <p className="text-sm text-neutral-500 mt-1">
@@ -372,6 +373,7 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
             </div>
             <button
               onClick={onClose} disabled={busy}
+              aria-label="Fechar edição da área"
               className="p-2 rounded-lg text-neutral-500 hover:text-neutral-700 hover:bg-neutral-100 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -802,8 +804,9 @@ export default function AreaWizard({ isOpen, onClose, onComplete, editingArea }:
           )}
 
           {saveError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{saveError}</p>}
+          </div>
           {/* Navigation Buttons */}
-          <div className="sticky bottom-0 flex flex-wrap gap-3 py-3 mt-6 border-t border-neutral-200 bg-white">
+          <div className="flex shrink-0 flex-wrap gap-2 rounded-b-2xl border-t border-neutral-200 bg-white px-4 py-3 sm:gap-3 sm:px-6">
             {!editingArea && currentStep > 1 && (
               <button
                 type="button"

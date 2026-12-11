@@ -167,6 +167,8 @@ export default function Layout() {
           </Link>
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            aria-label={isMobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={isMobileMenuOpen}
             className="p-2 rounded-lg hover:bg-neutral-100 transition-colors"
           >
             {isMobileMenuOpen ? (
@@ -179,7 +181,7 @@ export default function Layout() {
 
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
-          <nav className="px-4 py-4 border-t border-neutral-200 bg-white animate-slide-up">
+          <nav aria-label="Menu do proprietário" className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain px-4 py-4 border-t border-neutral-200 bg-white">
             {/* User Info - Mobile */}
             <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-primary-50 border border-primary-100 mb-3">
               <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
@@ -237,8 +239,8 @@ export default function Layout() {
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 md:ml-64">
-        <div className="min-h-screen pt-16 md:pt-0 p-4 md:p-8">
+      <main className="min-w-0 flex-1 md:ml-64">
+        <div className="min-h-screen px-4 pb-4 pt-20 md:p-8">
           <Outlet />
         </div>
       </main>

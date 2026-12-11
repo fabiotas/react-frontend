@@ -125,8 +125,8 @@ export default function Profile() {
       <div className={`glass rounded-2xl p-6 animate-slide-up delay-100 ${
         user?.role === 'admin' ? 'border-2 border-purple-200' : ''
       }`}>
-        <div className="flex items-center gap-6 mb-6 pb-6 border-b border-neutral-200">
-          <div className={`w-20 h-20 rounded-2xl flex items-center justify-center shadow-lg ${
+        <div className="flex flex-col items-start gap-4 mb-6 pb-6 sm:flex-row sm:items-center sm:gap-6 border-b border-neutral-200">
+          <div className={`w-14 h-14 sm:w-20 sm:h-20 shrink-0 rounded-2xl flex items-center justify-center shadow-lg ${
             user?.role === 'admin'
               ? 'bg-gradient-to-br from-purple-500 to-purple-700 shadow-purple-200 ring-2 ring-purple-200'
               : 'bg-gradient-to-br from-primary-500 to-primary-700 shadow-primary-200'
@@ -135,15 +135,15 @@ export default function Profile() {
               {user?.name?.charAt(0).toUpperCase()}
             </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h2 className="text-2xl font-bold text-neutral-800">{user?.name}</h2>
+          <div className="min-w-0 w-full">
+            <div className="flex items-start gap-2 mb-1">
+              <h2 className="min-w-0 break-words text-xl sm:text-2xl font-bold text-neutral-800">{user?.name}</h2>
               {user?.role === 'admin' && (
-                <Shield className="w-5 h-5 text-purple-600" />
+                <Shield className="w-5 h-5 shrink-0 text-purple-600" />
               )}
             </div>
-            <p className="text-neutral-500">{user?.email}</p>
-            <div className="flex items-center gap-4 mt-3">
+            <p className="break-all text-neutral-500">{user?.email}</p>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4 mt-3">
               <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${
                 user?.role === 'admin'
                   ? 'bg-purple-200 text-purple-800 shadow-sm'
