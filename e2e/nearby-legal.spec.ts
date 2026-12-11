@@ -6,7 +6,7 @@ const far = { ...base, _id: '2', name: 'Área distante', coordinates: { latitude
 const noCoordinates = { ...base, _id: '3', name: 'Área sem coordenadas' };
 const catalog = { success: true, data: [far, near, noCoordinates] };
 
-test('localização opcional classifica e limita a 5 km sem enviar posição', async ({ page, context }) => {
+test('localização usa 5 km inicialmente e permite alterar o raio sem buscar a posição de novo', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: -22.9, longitude: -47.06 });
   await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: {} }));
@@ -27,6 +27,15 @@ test('localização opcional classifica e limita a 5 km sem enviar posição', a
   await expect(page.getByRole('heading', { name: near.name })).toBeVisible();
   await expect(page.getByRole('heading', { name: far.name })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: noCoordinates.name })).toHaveCount(0);
+  const radius = page.getByRole('combobox', { name: 'Raio da busca' });
+  await expect(radius).toHaveValue('5');
+  await radius.selectOption('20');
+  await expect(page.getByRole('heading', { name: 'Áreas em até 20 km' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: far.name })).toBeVisible();
+  await expect(page.getByRole('heading', { name: noCoordinates.name })).toHaveCount(0);
+  await radius.selectOption('5');
+  await expect(page.getByRole('heading', { name: far.name })).toHaveCount(0);
+  expect(locationRequests).toBe(1);
   await page.getByRole('button', { name: 'Remover localização' }).click();
   await expect(page.getByRole('heading', { name: noCoordinates.name })).toBeVisible();
 });
