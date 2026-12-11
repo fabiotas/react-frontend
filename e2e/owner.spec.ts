@@ -1,0 +1,77 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const owner = { _id: '1234567890abcdef12345678', name: 'Teste QA', email: 'qa@example.test', role: 'user', active: true, approvalStatus: 'approved' };
+const area = {
+  _id: 'abcdef1234567890abcdef12', name: 'Boa Vista', description: 'Descrição da área',
+  address: 'Endereço de teste', pricePerDay: 100, maxGuests: 10, amenities: [], faqs: [],
+  images: ['/qa/a.gif', '/qa/b.gif'], shareImage: '/qa/a.gif', customShareImage: null,
+  shareImageIndex: 0, owner: owner._id, approvalStatus: 'approved', active: true,
+};
+const pixel = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64');
+const ok = <T,>(data: T) => ({ json: { success: true, data } });
+
+async function setup(page: Page) {
+  await page.clock.setFixedTime(new Date('2032-12-19T15:00:00Z'));
+  await page.route('**/api/auth/me', route => route.fulfill(ok(owner)));
+  await page.route('**/api/areas/my', route => route.fulfill(ok([area])));
+  await page.route('**/qa/*.gif', route => route.fulfill({ contentType: 'image/gif', body: pixel }));
+}
+
+for (const width of [390, 1440]) {
+  test('editor preserva a imagem após erro de salvamento (' + width + 'px)', async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width, height: 844 });
+    let saves = 0;
+    await page.route('**/api/upload?folder=areas', route => route.fulfill({ status: 201, json: { success: true, url: '/qa/c.gif' } }));
+    await page.route('**/api/areas/' + area._id, async route => {
+      expect(route.request().postDataJSON().shareImage).toBe('/qa/c.gif');
+      if (++saves === 1) {
+        await route.fulfill({ status: 400, json: { success: false, message: 'Confira a imagem escolhida.' } });
+      } else {
+        await route.fulfill(ok(area));
+      }
+    });
+    await page.goto('/areas');
+    await page.getByTitle('Editar', { exact: true }).click();
+    await page.getByRole('button', { name: 'Fotos e compartilhamento' }).click();
+    await page.getByRole('button', { name: 'Usar foto 2 para compartilhamento' }).click();
+    const preview = page.getByAltText('Prévia da imagem de compartilhamento');
+    await expect(preview).toHaveAttribute('src', '/qa/b.gif');
+    await page.getByTitle('Remover imagem', { exact: true }).first().click();
+    await expect(preview).toHaveAttribute('src', '/qa/b.gif');
+    await page.getByRole('radio', { name: 'Enviar imagem exclusiva' }).check();
+    const input = page.locator('#share-image-upload');
+    await input.setInputFiles({ name: 'grande.gif', mimeType: 'image/gif', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+    await expect(page.getByText('Arquivo excede 5 MB', { exact: true })).toBeVisible();
+    await input.setInputFiles({ name: 'foto.gif', mimeType: 'image/gif', buffer: pixel });
+    await expect(preview).toHaveAttribute('src', '/qa/c.gif');
+    await page.getByRole('button', { name: 'Perguntas frequentes', exact: true }).click();
+    const save = page.getByRole('button', { name: 'Salvar Alterações', exact: true });
+    await save.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Confira a imagem escolhida.' })).toBeVisible();
+    await save.click();
+    await expect(page.getByRole('heading', { name: 'Editar Área' })).toHaveCount(0);
+  });
+}
+
+test('Reservas Recebidas inclui a locação da agenda e seu contato', async ({ page }) => {
+  await setup(page);
+  for (const endpoint of ['my', 'owner']) await page.route('**/api/bookings/' + endpoint, route => route.fulfill(ok([])));
+  await page.route('**/api/bookings/owner/calendar-rentals', route => route.fulfill(ok([
+    { _id: '1', areaName: area.name, firstDay: '2032-12-19', lastDay: '2032-12-20', renterPhone: '+5519987654321' },
+  ])));
+  await page.goto('/bookings');
+  await expect(page.getByText(area.name, { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reservas Recebidas (1)' }).click();
+  await expect(page.getByText('19/12/2032 a 20/12/2032', { exact: false })).toBeVisible();
+  await expect(page.getByRole('link', { name: '+5519987654321' })).toHaveAttribute('href', 'tel:+5519987654321');
+});
+
+test('a agenda mostra a visita recebida da API', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/visits?*', route => route.fulfill(ok([
+    { _id: '1', area: area._id, areaName: area.name, date: '2032-12-19', startTime: '14:00', endTime: '14:30', name: 'Visitante QA' },
+  ])));
+  await page.goto('/visitas');
+  await expect(page.getByText('Visitante QA', { exact: true })).toBeVisible();
+});
