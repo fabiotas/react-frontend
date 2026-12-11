@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { currentTermsVersion } from '../utils/legalTerms';
 import { useAuth } from '../contexts/AuthContext';
 import { Mail, Lock, User, UserPlus, Leaf, Loader2, CheckCircle, MailCheck } from 'lucide-react';
 
@@ -10,6 +11,7 @@ export default function Register() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [success, setSuccess] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState('');
   const { register } = useAuth();
@@ -48,6 +50,11 @@ export default function Register() {
     e.preventDefault();
     setError('');
 
+    if (!acceptedTerms) {
+      setError('Leia e aceite os Termos de Uso para criar uma conta.');
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError('As senhas não coincidem');
       return;
@@ -63,7 +70,7 @@ export default function Register() {
     setError('');
 
     try {
-      const registered = await register({ name, email, password });
+      const registered = await register({ name, email, password, acceptedTerms, termsVersion: currentTermsVersion });
       
       // Mostrar tela de sucesso com informação sobre o email
       // A mensagem do backend já informa sobre o email: "Usuario registrado com sucesso. Um email de boas-vindas foi enviado."
@@ -280,6 +287,17 @@ export default function Register() {
                   className="w-full pl-12 pr-4 py-3 rounded-xl bg-white border border-neutral-200 text-neutral-800 placeholder-neutral-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
                   placeholder="••••••••"
                 />
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2 text-sm text-neutral-700">
+              <input id="accept-terms" type="checkbox" className="mt-1" required checked={acceptedTerms} onChange={event => setAcceptedTerms(event.target.checked)} aria-describedby="legal-links" />
+              <div>
+                <label htmlFor="accept-terms">Li e aceito os Termos de Uso e estou ciente da Política de Privacidade.</label>
+                <div id="legal-links" className="mt-1 flex flex-wrap gap-x-4 text-primary-800 underline">
+                  <Link to="/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</Link>
+                  <Link to="/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</Link>
+                </div>
               </div>
             </div>
 

@@ -15,12 +15,16 @@ import {
   Leaf,
 } from 'lucide-react';
 import { getAreaPreviewImage } from '../utils/areaImage';
+import { areaDistanceKm } from '../utils/areaDistance';
 
 export default function Home() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [availability, setAvailability] = useState<{ key: string; free: Set<string>; failed: boolean }>();
   const [isLoading, setIsLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
+  const [nearby, setNearby] = useState<Area[]>();
+  const [locating, setLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
@@ -42,25 +46,59 @@ export default function Home() {
     }
   };
 
+  const catalog = nearby ?? areas;
+  const useNearbyAreas = () => {
+    setLocationMessage('');
+    if (!navigator.geolocation) {
+      setLocationMessage('A localização está indisponível neste navegador. Você pode buscar por cidade ou bairro.');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        const locatedAreas = await areaService.getLocatedAreas();
+        setAvailability(undefined);
+        setNearby(locatedAreas.flatMap(area => area.coordinates
+          ? [{ area, distance: areaDistanceKm(coords, area.coordinates) }]
+          : []).filter(result => result.distance <= 5)
+          .sort((a, b) => a.distance - b.distance).map(result => result.area));
+      } catch {
+        setLocationMessage('Não foi possível buscar áreas próximas. Você pode buscar por cidade ou bairro.');
+      } finally {
+        setLocating(false);
+      }
+    }, () => {
+      setLocating(false);
+      setLocationMessage('Localização indisponível ou permissão recusada. A busca continua normalmente.');
+    }, { timeout: 10000 });
+  };
+  const clearNearby = () => {
+    if (nearby) {
+      setAvailability(undefined);
+      setNearby(undefined);
+    }
+    setLocationMessage('');
+  };
+
   const periodKey = checkIn ? checkIn + '/' + (checkOut || checkIn) : '';
   const currentAvailability = availability?.key === periodKey ? availability : undefined;
 
   useEffect(() => {
-    if (!checkIn || areas.length === 0) return;
+    if (!checkIn || catalog.length === 0) return;
     let cancelled = false;
     const period = { firstDay: checkIn, lastDay: checkOut || checkIn };
-    void Promise.allSettled(areas.map(area => agendaService.availability(area._id, period))).then(results => {
+    void Promise.allSettled(catalog.map(area => agendaService.availability(area._id, period))).then(results => {
       if (cancelled) return;
       const free = new Set<string>();
       results.forEach((result, index) => {
-        if (result.status === 'fulfilled' && result.value) free.add(areas[index]._id);
+        if (result.status === 'fulfilled' && result.value) free.add(catalog[index]._id);
       });
       setAvailability({ key: periodKey, free, failed: results.some(result => result.status === 'rejected') });
     });
     return () => { cancelled = true; };
-  }, [areas, checkIn, checkOut, periodKey]);
+  }, [catalog, checkIn, checkOut, periodKey]);
 
-  const filteredAreas = areas.filter((area) => {
+  const filteredAreas = catalog.filter((area) => {
     // Filtro de busca
     const matchesSearch = 
       area.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -192,11 +230,12 @@ export default function Home() {
   const dateLabel = checkIn
     ? formatDate(checkIn) + (checkOut && checkOut !== checkIn ? ' a ' + formatDate(checkOut) : '')
     : '';
-  const isChecking = Boolean(periodKey && !currentAvailability && areas.length);
+  const isChecking = Boolean(periodKey && !currentAvailability && catalog.length);
   const resetFilters = () => {
     setCheckIn('');
     setCheckOut('');
     setSearchTerm('');
+    clearNearby();
     setAvailability(undefined);
   };
 
@@ -326,6 +365,24 @@ export default function Home() {
                       </div>
                     </div>
                     
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-left text-xs text-neutral-700">
+                      {nearby ? (
+                        <>
+                          <span>Raio de 5 km ativado</span>
+                          <button type="button" onClick={clearNearby} className="font-semibold text-primary-800">Remover localização</button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" onClick={useNearbyAreas} disabled={locating} className="inline-flex items-center gap-1 font-semibold text-primary-800 disabled:opacity-60">
+                            <MapPin className="w-4 h-4" aria-hidden="true" />
+                            {locating ? 'Procurando áreas próximas…' : 'Ver áreas perto de mim'}
+                          </button>
+                          <span>Localização opcional · raio de 5 km</span>
+                        </>
+                      )}
+                    </div>
+                    {locationMessage && <p role="status" className="text-left text-xs text-neutral-700">{locationMessage}</p>}
+
                     {/* Clear Filters Button */}
                     {(checkIn || checkOut || searchTerm) && (
                       <button
@@ -349,9 +406,9 @@ export default function Home() {
         <div className="flex items-center justify-between mb-4 sm:mb-6">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-neutral-800">
-              {dateLabel ? 'Agenda para ' + dateLabel : 'Explore as áreas'}
+              {dateLabel ? 'Agenda para ' + dateLabel : nearby ? 'Áreas em até 5 km' : 'Explore as áreas'}
             </h2>
-            {!isLoading && !isChecking && !catalogError && (
+            {!isLoading && !isChecking && (!catalogError || nearby) && (
               <p role="status" className="text-sm text-neutral-600 mt-1">
                 {currentAvailability?.failed && <span>Algumas áreas não puderam ser consultadas. </span>}
                 {(!currentAvailability?.failed || filteredAreas.length > 0) && (
@@ -369,7 +426,7 @@ export default function Home() {
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-10 h-10 text-primary-600 animate-spin" />
           </div>
-        ) : catalogError ? (
+        ) : catalogError && !nearby ? (
           <p role="alert" className="py-8 text-center text-neutral-600">Não foi possível carregar as áreas. Tente novamente mais tarde.</p>
         ) : isChecking ? (
           <p role="status" className="py-8 text-center text-neutral-600">Consultando disponibilidade…</p>
@@ -380,9 +437,9 @@ export default function Home() {
             <HomeIcon className="w-16 h-16 text-neutral-300 mx-auto mb-4" />
             <h3 className="text-xl font-semibold text-neutral-700 mb-2">Nenhuma área encontrada</h3>
             <p className="text-neutral-500">
-              {dateLabel ? 'Tente outras datas ou explore todas as áreas.' : searchTerm ? 'Tente buscar por outra cidade, bairro ou nome.' : 'Ainda não há áreas publicadas.'}
+              {dateLabel ? 'Tente outras datas ou explore todas as áreas.' : searchTerm ? 'Tente buscar por outra cidade, bairro ou nome.' : nearby ? 'Nenhuma área com localização cadastrada foi encontrada em até 5 km.' : 'Ainda não há áreas publicadas.'}
             </p>
-            {(dateLabel || searchTerm) && (
+            {(dateLabel || searchTerm || nearby) && (
               <div className="mt-4 flex justify-center flex-wrap gap-4 px-3 text-sm font-semibold text-primary-800">
                 {dateLabel && (
                   <button type="button" onClick={() => document.getElementById('search-start')?.focus()}>
@@ -544,6 +601,10 @@ export default function Home() {
               <Leaf className="w-5 h-5 text-primary-600" />
               <span className="font-display font-bold text-neutral-800">AreaHub</span>
             </Link>
+            <nav aria-label="Links legais" className="flex gap-4 text-sm text-primary-800">
+              <Link to="/termos">Termos de Uso</Link>
+              <Link to="/privacidade">Política de Privacidade</Link>
+            </nav>
             <p className="text-neutral-500 text-sm">
               © {new Date().getFullYear()} AreaHub. Todos os direitos reservados.
             </p>
