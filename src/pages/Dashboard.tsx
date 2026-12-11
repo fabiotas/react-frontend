@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { bookingService } from '../services/bookingService';
+import { bookingService, type CalendarRental } from '../services/bookingService';
 import { areaService } from '../services/areaService';
 import { agendaService } from '../services/agendaService';
 import { Booking, Area } from '../types';
@@ -37,6 +37,7 @@ export default function Dashboard() {
   const [myAreas, setMyAreas] = useState<Area[]>([]);
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [ownerBookings, setOwnerBookings] = useState<Booking[]>([]);
+  const [calendarRentals, setCalendarRentals] = useState<CalendarRental[]>([]);
   const [shareModal, setShareModal] = useState<{ area: Area; startDate: Date; endDate: Date } | null>(null);
 
   useEffect(() => {
@@ -45,14 +46,16 @@ export default function Dashboard() {
 
   const loadData = async () => {
     try {
-      const [areasRes, myBookingsRes, ownerBookingsRes] = await Promise.all([
+      const [areasRes, myBookingsRes, ownerBookingsRes, rentalsRes] = await Promise.all([
         areaService.getMyAreas(),
         bookingService.getMyBookings(),
         bookingService.getBookingsForMyAreas(),
+        bookingService.getCalendarRentalsForMyAreas().catch(() => null),
       ]);
       setMyAreas(areasRes.data);
       setMyBookings(myBookingsRes.data);
       setOwnerBookings(ownerBookingsRes.data);
+      setCalendarRentals(rentalsRes?.data ?? []);
     } catch (error: any) {
       const isNetworkError = 
         !error.response || 
@@ -69,6 +72,7 @@ export default function Dashboard() {
       setMyAreas([]);
       setMyBookings([]);
       setOwnerBookings([]);
+      setCalendarRentals([]);
     } finally {
       setIsLoading(false);
     }
@@ -98,9 +102,13 @@ export default function Dashboard() {
     .reduce((sum, b) => sum + b.totalPrice, 0);
 
   // Total de reservas recebidas (como proprietário)
-  const totalOwnerBookings = ownerBookings.length;
+  const totalOwnerBookings = ownerBookings.length + calendarRentals.length;
   const pendingBookings = ownerBookings.filter((b) => b.status === 'pending').length;
-  const confirmedBookingsCount = ownerBookings.filter((b) => b.status === 'confirmed').length;
+  const confirmedBookingsCount = ownerBookings.filter((b) => b.status === 'confirmed').length + calendarRentals.length;
+  const recentReservations = [
+    ...ownerBookings.map(booking => ({ booking, rental: null, date: booking.createdAt })),
+    ...calendarRentals.map(rental => ({ booking: null, rental, date: rental.createdAt ?? rental.firstDay })),
+  ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 5);
 
   // Calcular os próximos 4 finais de semana
   const getNextWeekends = () => {
@@ -188,10 +196,12 @@ export default function Dashboard() {
                bookingDate.getFullYear() === date.getFullYear();
       });
       
+      const monthKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-');
+      const monthRentals = calendarRentals.filter(rental => rental.firstDay.startsWith(monthKey));
       stats.push({
         month: month.charAt(0).toUpperCase() + month.slice(1),
         revenue: monthBookings.reduce((sum, b) => sum + b.totalPrice, 0),
-        bookings: monthBookings.length,
+        bookings: monthBookings.length + monthRentals.length,
       });
     }
     
@@ -463,14 +473,30 @@ export default function Dashboard() {
             </Link>
           </div>
 
-          {ownerBookings.length === 0 ? (
+          {recentReservations.length === 0 ? (
             <div className="text-center py-8">
               <Calendar className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
               <p className="text-neutral-500">Nenhuma reserva recebida ainda</p>
             </div>
           ) : (
             <div className="space-y-3">
-              {ownerBookings.slice(0, 5).map((booking) => {
+              {recentReservations.map(({ booking, rental }) => {
+                if (rental) {
+                  const formatDay = (day: string) => day.split('-').reverse().join('/');
+                  const period = rental.firstDay === rental.lastDay
+                    ? formatDay(rental.firstDay)
+                    : formatDay(rental.firstDay) + ' a ' + formatDay(rental.lastDay);
+                  return (
+                    <div key={'rental-' + rental._id} className="flex items-center justify-between p-4 rounded-xl bg-white border border-neutral-200">
+                      <div>
+                        <p className="font-semibold text-neutral-800">{rental.areaName}</p>
+                        <p className="text-neutral-500 text-sm">{period} · Locação da agenda</p>
+                      </div>
+                      <span className="text-xs font-medium text-primary-700">Confirmada</span>
+                    </div>
+                  );
+                }
+                if (!booking) return null;
                 const area = booking.area as Area;
                 const statusConfig: Record<string, { bg: string; text: string; icon: JSX.Element }> = {
                   pending: { bg: 'bg-yellow-100', text: 'text-yellow-700', icon: <Clock className="w-3 h-3" /> },

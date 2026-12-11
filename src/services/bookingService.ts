@@ -13,6 +13,7 @@ export interface CalendarRental {
   firstDay: string;
   lastDay: string;
   renterPhone?: string;
+  createdAt?: string;
 }
 
 export const bookingService = {
