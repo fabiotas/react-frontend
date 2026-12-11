@@ -31,6 +31,21 @@ interface MonthlyStats {
   bookings: number;
 }
 
+const DAY_MS = 86_400_000;
+
+function estimateRentalsForPeriod(rentals: CalendarRental[], areas: Area[], start: number, end: number) {
+  return rentals.reduce((total, rental) => {
+    const matchingAreas = areas.filter(area => rental.areaId ? area._id === rental.areaId : area.name === rental.areaName);
+    const [area] = matchingAreas;
+    if (matchingAreas.length !== 1 || !Number.isFinite(area.pricePerDay) || area.pricePerDay < 0) return total;
+    const firstDay = Date.parse(rental.firstDay);
+    const lastDay = Date.parse(rental.lastDay);
+    if (!Number.isFinite(firstDay) || !Number.isFinite(lastDay)) return total;
+    const days = Math.max(0, (Math.min(lastDay + DAY_MS, end) - Math.max(firstDay, start)) / DAY_MS);
+    return total + Math.round(area.pricePerDay * 100) * days;
+  }, 0) / 100;
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
@@ -100,6 +115,21 @@ export default function Dashboard() {
   const yearlyRevenue = confirmedOwnerBookings
     .filter((b) => new Date(b.checkIn).getFullYear() === currentYear)
     .reduce((sum, b) => sum + b.totalPrice, 0);
+
+  const pendingOwnerBookings = ownerBookings.filter(booking => booking.status === 'pending');
+  const pendingMonthlyRevenue = pendingOwnerBookings
+    .filter(booking => {
+      const checkIn = new Date(booking.checkIn);
+      return checkIn.getFullYear() === currentYear && checkIn.getMonth() === currentMonth;
+    })
+    .reduce((sum, booking) => sum + booking.totalPrice, 0);
+  const pendingYearlyRevenue = pendingOwnerBookings
+    .filter(booking => new Date(booking.checkIn).getFullYear() === currentYear)
+    .reduce((sum, booking) => sum + booking.totalPrice, 0);
+  const monthlyProvision = pendingMonthlyRevenue + estimateRentalsForPeriod(calendarRentals, myAreas,
+    Date.UTC(currentYear, currentMonth, 1), Date.UTC(currentYear, currentMonth + 1, 1));
+  const yearlyProvision = pendingYearlyRevenue + estimateRentalsForPeriod(calendarRentals, myAreas,
+    Date.UTC(currentYear, 0, 1), Date.UTC(currentYear + 1, 0, 1));
 
   // Total de reservas recebidas (como proprietário)
   const totalOwnerBookings = ownerBookings.length + calendarRentals.length;
@@ -319,6 +349,29 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      <section aria-labelledby="revenue-provision-title" className="glass rounded-2xl p-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
+          <div>
+            <h2 id="revenue-provision-title" className="font-display text-lg font-bold text-neutral-800">
+              Provisão de receita
+            </h2>
+            <p className="mt-1 text-sm text-neutral-600">
+              Reservas pendentes e locações da agenda estimadas pela diária cadastrada.
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 gap-6 sm:gap-10">
+            <div>
+              <dt className="text-sm font-medium capitalize text-neutral-600">{getMonthName()}</dt>
+              <dd className="mt-1 text-xl font-bold tabular-nums text-primary-700">{formatCurrency(monthlyProvision)}</dd>
+            </div>
+            <div>
+              <dt className="text-sm font-medium text-neutral-600">Ano de {currentYear}</dt>
+              <dd className="mt-1 text-xl font-bold tabular-nums text-primary-700">{formatCurrency(yearlyProvision)}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
