@@ -30,3 +30,6 @@ jobs:
           tags: ghcr.io/${{ github.repository }}:${{ github.ref_name == 'main' && 'release' || 'pilot' }}-${{ github.sha }}
           build-args: |
             VITE_API_URL=/api
+            VITE_LEGAL_OPERATOR=${{ vars.VITE_LEGAL_OPERATOR }}
+            VITE_LEGAL_OPERATOR_DETAILS=${{ vars.VITE_LEGAL_OPERATOR_DETAILS }}
+            VITE_PRIVACY_EMAIL=${{ vars.VITE_PRIVACY_EMAIL }}

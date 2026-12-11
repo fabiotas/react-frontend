@@ -17,9 +17,15 @@ COPY . .
 # Argumentos de build para variáveis de ambiente do Vite
 # As variáveis VITE_* são incorporadas no build time pelo Vite
 ARG VITE_API_URL=/api
+ARG VITE_LEGAL_OPERATOR
+ARG VITE_LEGAL_OPERATOR_DETAILS
+ARG VITE_PRIVACY_EMAIL
 
 # Definir como variáveis de ambiente para o build
 ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_LEGAL_OPERATOR=$VITE_LEGAL_OPERATOR
+ENV VITE_LEGAL_OPERATOR_DETAILS=$VITE_LEGAL_OPERATOR_DETAILS
+ENV VITE_PRIVACY_EMAIL=$VITE_PRIVACY_EMAIL
 
 # Build da aplicação
 RUN npm run build

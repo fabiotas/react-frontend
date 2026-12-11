@@ -1,3 +1,4 @@
+import Legal from './pages/Legal';
 import Visits from './pages/Visits';
 import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -60,6 +61,8 @@ function App() {
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={<Home />} />
+      <Route path="/termos" element={<Legal />} />
+      <Route path="/privacidade" element={<Legal privacy />} />
       <Route path="/areas/:id" element={<AreaDetails />} />
       <Route
         path="/login"
