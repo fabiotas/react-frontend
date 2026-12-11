@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { areaService } from '../services/areaService';
@@ -17,12 +17,15 @@ import {
 import { getAreaPreviewImage } from '../utils/areaImage';
 import { areaDistanceKm } from '../utils/areaDistance';
 
+const searchRadii = [5, 10, 20, 50];
+
 export default function Home() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [availability, setAvailability] = useState<{ key: string; free: Set<string>; failed: boolean }>();
   const [isLoading, setIsLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
-  const [nearby, setNearby] = useState<Area[]>();
+  const [nearby, setNearby] = useState<{ area: Area; distance: number }[]>();
+  const [radius, setRadius] = useState(searchRadii[0]);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -46,7 +49,10 @@ export default function Home() {
     }
   };
 
-  const catalog = nearby ?? areas;
+  const catalog = useMemo(
+    () => nearby ? nearby.filter(result => result.distance <= radius).map(result => result.area) : areas,
+    [nearby, radius, areas]
+  );
   const useNearbyAreas = () => {
     setLocationMessage('');
     if (!navigator.geolocation) {
@@ -60,8 +66,7 @@ export default function Home() {
         setAvailability(undefined);
         setNearby(locatedAreas.flatMap(area => area.coordinates
           ? [{ area, distance: areaDistanceKm(coords, area.coordinates) }]
-          : []).filter(result => result.distance <= 5)
-          .sort((a, b) => a.distance - b.distance).map(result => result.area));
+          : []).sort((a, b) => a.distance - b.distance));
       } catch {
         setLocationMessage('Não foi possível buscar áreas próximas. Você pode buscar por cidade ou bairro.');
       } finally {
@@ -76,6 +81,7 @@ export default function Home() {
     if (nearby) {
       setAvailability(undefined);
       setNearby(undefined);
+      setRadius(searchRadii[0]);
     }
     setLocationMessage('');
   };
@@ -368,7 +374,19 @@ export default function Home() {
                     <div className="flex flex-wrap items-center justify-between gap-2 text-left text-xs text-neutral-700">
                       {nearby ? (
                         <>
-                          <span>Raio de 5 km ativado</span>
+                          <label className="flex items-center gap-2">
+                            Raio da busca
+                            <select
+                              value={radius}
+                              onChange={event => {
+                                setAvailability(undefined);
+                                setRadius(Number(event.target.value));
+                              }}
+                              className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-sm"
+                            >
+                              {searchRadii.map(option => <option key={option} value={option}>{option} km</option>)}
+                            </select>
+                          </label>
                           <button type="button" onClick={clearNearby} className="font-semibold text-primary-800">Remover localização</button>
                         </>
                       ) : (
@@ -377,7 +395,7 @@ export default function Home() {
                             <MapPin className="w-4 h-4" aria-hidden="true" />
                             {locating ? 'Procurando áreas próximas…' : 'Ver áreas perto de mim'}
                           </button>
-                          <span>Localização opcional · raio de 5 km</span>
+                          <span>Localização opcional · raio inicial de 5 km</span>
                         </>
                       )}
                     </div>
@@ -406,7 +424,7 @@ export default function Home() {
         <div className="flex items-center justify-between mb-4 sm:mb-6">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-neutral-800">
-              {dateLabel ? 'Agenda para ' + dateLabel : nearby ? 'Áreas em até 5 km' : 'Explore as áreas'}
+              {dateLabel ? 'Agenda para ' + dateLabel : nearby ? 'Áreas em até ' + radius + ' km' : 'Explore as áreas'}
             </h2>
             {!isLoading && !isChecking && (!catalogError || nearby) && (
               <p role="status" className="text-sm text-neutral-600 mt-1">
@@ -437,7 +455,7 @@ export default function Home() {
             <HomeIcon className="w-16 h-16 text-neutral-300 mx-auto mb-4" />
             <h3 className="text-xl font-semibold text-neutral-700 mb-2">Nenhuma área encontrada</h3>
             <p className="text-neutral-500">
-              {dateLabel ? 'Tente outras datas ou explore todas as áreas.' : searchTerm ? 'Tente buscar por outra cidade, bairro ou nome.' : nearby ? 'Nenhuma área com localização cadastrada foi encontrada em até 5 km.' : 'Ainda não há áreas publicadas.'}
+              {dateLabel ? 'Tente outras datas ou explore todas as áreas.' : searchTerm ? 'Tente buscar por outra cidade, bairro ou nome.' : nearby ? 'Nenhuma área com localização cadastrada foi encontrada em até ' + radius + ' km.' : 'Ainda não há áreas publicadas.'}
             </p>
             {(dateLabel || searchTerm || nearby) && (
               <div className="mt-4 flex justify-center flex-wrap gap-4 px-3 text-sm font-semibold text-primary-800">
