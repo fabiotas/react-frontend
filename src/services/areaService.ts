@@ -5,6 +5,7 @@ interface AreasResponse {
   success: boolean;
   count: number;
   data: Area[];
+  pagination?: { totalPages: number };
 }
 
 export const areaService = {
@@ -12,6 +13,17 @@ export const areaService = {
   async getAllAreas(): Promise<AreasResponse> {
     const response = await api.get<AreasResponse>('/areas');
     return response.data;
+  },
+
+  async getLocatedAreas(): Promise<Area[]> {
+    const areas: Area[] = [];
+    let totalPages = 1;
+    for (let page = 1; page <= totalPages; page++) {
+      const { data } = await api.get<AreasResponse>('/areas', { params: { located: 'true', limit: 50, page } });
+      areas.push(...data.data);
+      totalPages = data.pagination?.totalPages ?? 1;
+    }
+    return areas;
   },
 
   // Obter áreas do usuário logado

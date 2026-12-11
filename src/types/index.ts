@@ -29,6 +29,8 @@ export interface LoginCredentials {
 }
 
 export interface RegisterData {
+  acceptedTerms: boolean;
+  termsVersion: string;
   name: string;
   email: string;
   password: string;
@@ -70,7 +72,10 @@ export interface SpecialPrice {
   active: boolean;
 }
 
+export type AreaCoordinates = { latitude: number; longitude: number };
+
 export interface Area {
+  coordinates?: AreaCoordinates | null;
   _id: string;
   name: string;
   description: string;
@@ -96,6 +101,7 @@ export interface Area {
 }
 
 export interface CreateAreaData {
+  coordinates?: AreaCoordinates | null;
   name: string;
   description: string;
   address: string;
@@ -114,6 +120,7 @@ export interface CreateAreaData {
 }
 
 export interface UpdateAreaData {
+  coordinates?: AreaCoordinates | null;
   name?: string;
   description?: string;
   address?: string;
