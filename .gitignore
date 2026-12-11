@@ -41,3 +41,5 @@ coverage
 .eslintcache
 
 
+playwright-report/
+test-results/
