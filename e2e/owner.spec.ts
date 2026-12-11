@@ -75,3 +75,22 @@ test('a agenda mostra a visita recebida da API', async ({ page }) => {
   await page.goto('/visitas');
   await expect(page.getByText('Visitante QA', { exact: true })).toBeVisible();
 });
+
+test('Dashboard conta a locação confirmada da agenda sem atribuir receita', async ({ page }) => {
+  await setup(page);
+  for (const endpoint of ['my', 'owner']) await page.route('**/api/bookings/' + endpoint, route => route.fulfill(ok([])));
+  await page.route('**/api/areas/**/owner-availability?*', route => route.fulfill(ok({ available: false })));
+  await page.route('**/api/bookings/owner/calendar-rentals', route => route.fulfill(ok([
+    { _id: '1', areaName: area.name, firstDay: '2032-12-19', lastDay: '2032-12-20' },
+  ])));
+  await page.goto('/dashboard');
+  const total = page.getByText('Total de Reservas', { exact: true }).locator('..');
+  await expect(total.getByText('1', { exact: true })).toBeVisible();
+  await expect(total.getByText('1 confirmadas', { exact: true })).toBeVisible();
+  const pending = page.getByText('Reservas Pendentes', { exact: true }).locator('..');
+  await expect(pending.getByText('0', { exact: true })).toBeVisible();
+  const revenue = page.getByText('Receita do Mês', { exact: true }).locator('..');
+  await expect(revenue.getByText(/^R\$\s*0,00$/)).toBeVisible();
+  await expect(page.getByText('1 reserva(s)', { exact: true })).toBeVisible();
+  await expect(page.getByText('19/12/2032 a 20/12/2032 · Locação da agenda', { exact: true })).toBeVisible();
+});
