@@ -12,7 +12,6 @@ import {
   Loader2,
   LogIn,
   UserPlus,
-  Star,
   Wifi,
   Car,
   Coffee,
@@ -439,14 +438,6 @@ export default function Home() {
                       </div>
                     );
                   })()}
-
-                  {/* Rating Badge */}
-                  <div className="absolute top-3 left-3">
-                    <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/90 backdrop-blur-sm border border-primary-100 shadow-sm">
-                      <Star className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />
-                      <span className="text-neutral-700 text-sm font-medium">4.8</span>
-                    </div>
-                  </div>
 
                 {/* Content */}
                 <div className="p-5 space-y-4">
