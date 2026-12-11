@@ -250,17 +250,17 @@ export default function Home() {
       {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-50 glass border-b border-primary-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between gap-2 h-16">
             {/* Logo */}
-            <Link to="/" className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-lg shadow-primary-200">
-                <Leaf className="w-6 h-6 text-white" />
+            <Link to="/" className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-lg shadow-primary-200">
+                <Leaf className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
               </div>
-              <span className="font-display font-bold text-xl text-neutral-800">AreaHub</span>
+              <span className="font-display font-bold text-lg sm:text-xl text-neutral-800">AreaHub</span>
             </Link>
 
             {/* Navigation */}
-            <nav className="flex items-center gap-4">
+            <nav aria-label="Navegação principal" className="flex items-center gap-1 sm:gap-4">
               {isAuthenticated ? (
                 <>
                   <span className="text-neutral-500 text-sm hidden sm:block">
@@ -268,31 +268,35 @@ export default function Home() {
                   </span>
                   <Link
                     to="/areas"
-                    className="px-4 py-2 rounded-xl text-neutral-600 hover:text-primary-700 hover:bg-primary-50 transition-all duration-200 text-sm font-medium"
+                    aria-label="Minhas Áreas"
+                    className="px-2 py-2 sm:px-4 rounded-xl text-neutral-600 hover:text-primary-700 hover:bg-primary-50 transition-all duration-200 text-sm font-medium"
                   >
-                    Minhas Áreas
+                    <span className="sm:hidden">Áreas</span>
+                    <span className="hidden sm:inline">Minhas Áreas</span>
                   </Link>
                   <Link
                     to="/bookings"
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 text-white font-semibold hover:from-primary-700 hover:to-primary-800 transition-all duration-200 text-sm shadow-md shadow-primary-200"
+                    aria-label="Minhas Reservas"
+                    className="px-2 py-2 sm:px-4 rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 text-white font-semibold hover:from-primary-700 hover:to-primary-800 transition-all duration-200 text-sm shadow-md shadow-primary-200"
                   >
-                    Minhas Reservas
+                    <span className="sm:hidden">Reservas</span>
+                    <span className="hidden sm:inline">Minhas Reservas</span>
                   </Link>
                 </>
               ) : (
                 <>
                   <Link
                     to="/login"
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-neutral-600 hover:text-primary-700 hover:bg-primary-50 transition-all duration-200 text-sm font-medium"
+                    className="flex items-center gap-2 px-2 py-2 sm:px-4 rounded-xl text-neutral-600 hover:text-primary-700 hover:bg-primary-50 transition-all duration-200 text-sm font-medium"
                   >
-                    <LogIn className="w-4 h-4" />
+                    <LogIn className="hidden w-4 h-4 sm:block" />
                     Entrar
                   </Link>
                   <Link
                     to="/register"
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 text-white font-semibold hover:from-primary-700 hover:to-primary-800 transition-all duration-200 text-sm shadow-md shadow-primary-200"
+                    className="flex items-center gap-2 px-2 py-2 sm:px-4 rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 text-white font-semibold hover:from-primary-700 hover:to-primary-800 transition-all duration-200 text-sm shadow-md shadow-primary-200"
                   >
-                    <UserPlus className="w-4 h-4" />
+                    <UserPlus className="hidden w-4 h-4 sm:block" />
                     Cadastrar
                   </Link>
                 </>
