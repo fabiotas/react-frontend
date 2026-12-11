@@ -1,6 +1,6 @@
 import { getAreaPreviewImage } from '../utils/areaImage';
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { areaService } from '../services/areaService';
 import { Area } from '../types';
 import { AvailabilityForm } from '../components/AreaAgenda';
@@ -24,9 +24,16 @@ import {
   Phone,
 } from 'lucide-react';
 
+function parseSearchDay(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : '';
+}
+
 export default function AreaDetails() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [area, setArea] = useState<Area | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -192,6 +199,21 @@ export default function AreaDetails() {
   const hasImages = area.images && area.images.length > 0;
   const currentImage = hasImages ? area.images[currentImageIndex] : null;
 
+  const firstDay = parseSearchDay(searchParams.get('data'));
+  const lastDay = parseSearchDay(searchParams.get('ate'));
+  const formatSearchDay = (day: string) => day.split('-').reverse().join('/');
+  const dateMessage = firstDay
+    ? lastDay > firstDay
+      ? ' de ' + formatSearchDay(firstDay) + ' a ' + formatSearchDay(lastDay)
+      : ' em ' + formatSearchDay(firstDay)
+    : '';
+  const phone = area.whatsapp?.replace(/\D/g, '');
+  const whatsappNumber = phone && (phone.length === 10 || phone.length === 11) ? '55' + phone : phone;
+  const whatsappMessage = 'Olá! Vi o espaço ' + area.name + ' no ÁreaHub e gostaria de saber mais sobre a locação' + dateMessage + '.';
+  const whatsappUrl = area.showWhatsapp && whatsappNumber
+    ? 'https://wa.me/' + whatsappNumber + '?text=' + encodeURIComponent(whatsappMessage)
+    : '';
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-neutral-50 to-white">
       {/* Header */}
@@ -353,26 +375,16 @@ export default function AreaDetails() {
                       {area.nomeCidade && <span>{area.nomeCidade}</span>}
                     </div>
                   )}
-                  {area.showWhatsapp && area.whatsapp && (
-                    <div className="flex items-center gap-2 text-primary-600 pl-7">
-                      <Phone className="w-4 h-4" />
-                      <a
-                        href={`https://wa.me/${area.whatsapp}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm font-medium hover:underline"
-                      >
-                        {(() => {
-                          const phone = area.whatsapp;
-                          if (phone.length === 11) {
-                            return phone.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
-                          } else if (phone.length === 10) {
-                            return phone.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
-                          }
-                          return phone;
-                        })()}
-                      </a>
-                    </div>
+                  {whatsappUrl && (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-fit items-center gap-2 rounded-xl bg-primary-700 px-4 py-3 text-sm font-semibold text-white hover:bg-primary-800"
+                    >
+                      <Phone className="w-4 h-4" aria-hidden="true" />
+                      Falar com o proprietário no WhatsApp
+                    </a>
                   )}
                 </div>
 

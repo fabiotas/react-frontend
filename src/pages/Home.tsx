@@ -12,12 +12,7 @@ import {
   Loader2,
   LogIn,
   UserPlus,
-  Wifi,
-  Car,
-  Coffee,
-  Waves,
   Leaf,
-  Calendar,
 } from 'lucide-react';
 import { getAreaPreviewImage } from '../utils/areaImage';
 
@@ -25,6 +20,7 @@ export default function Home() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [availability, setAvailability] = useState<{ key: string; free: Set<string>; failed: boolean }>();
   const [isLoading, setIsLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
@@ -40,6 +36,7 @@ export default function Home() {
       setAreas(response.data);
     } catch (error) {
       console.error('Erro ao carregar áreas:', error);
+      setCatalogError(true);
     } finally {
       setIsLoading(false);
     }
@@ -187,13 +184,20 @@ export default function Home() {
     };
   };
 
-  const getAmenityIcon = (amenity: string) => {
-    const lower = amenity.toLowerCase();
-    if (lower.includes('wifi') || lower.includes('internet')) return Wifi;
-    if (lower.includes('estacionamento') || lower.includes('garagem')) return Car;
-    if (lower.includes('café') || lower.includes('cozinha')) return Coffee;
-    if (lower.includes('piscina') || lower.includes('praia')) return Waves;
-    return null;
+  const dates = new URLSearchParams();
+  if (checkIn) dates.set('data', checkIn);
+  if (checkIn && checkOut && checkOut !== checkIn) dates.set('ate', checkOut);
+  const dateQuery = dates.size ? '?' + dates : '';
+  const formatDate = (day: string) => day.split('-').reverse().join('/');
+  const dateLabel = checkIn
+    ? formatDate(checkIn) + (checkOut && checkOut !== checkIn ? ' a ' + formatDate(checkOut) : '')
+    : '';
+  const isChecking = Boolean(periodKey && !currentAvailability && areas.length);
+  const resetFilters = () => {
+    setCheckIn('');
+    setCheckOut('');
+    setSearchTerm('');
+    setAvailability(undefined);
   };
 
   return (
@@ -260,17 +264,13 @@ export default function Home() {
           <div className="absolute inset-0 bg-gradient-to-br from-primary-50 via-white to-primary-100/50" />
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary-100/40 via-transparent to-transparent" />
           
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-32">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-5 sm:pt-12 sm:pb-10">
             <div className="text-center max-w-3xl mx-auto animate-fade-in">
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold text-neutral-800 mb-6">
-                Encontre o lugar perfeito para seu{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-600 to-primary-800">
-                  proximo evento
-                </span>
+              <h1 className="font-display text-3xl sm:text-5xl font-bold text-neutral-800 mb-2">
+                Áreas de lazer para alugar
               </h1>
-              <p className="text-lg sm:text-xl text-neutral-600 mb-10">
-                Descubra áreas incríveis para alugar. Desde casas de praia até sítios no campo, 
-                encontre o espaço ideal para seu próximo fim de semana ou feriado.
+              <p className="text-sm sm:text-lg text-neutral-600 mb-4 sm:mb-6">
+                Confira as datas e combine diretamente com o proprietário.
               </p>
 
               {/* Search Bar */}
@@ -284,42 +284,44 @@ export default function Home() {
                         type="text"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Buscar por nome, localização ou descrição..."
+                        aria-label="Cidade, bairro ou nome da área"
+                        placeholder="Cidade, bairro ou nome da área"
                         className="w-full pl-12 pr-4 py-3 rounded-xl bg-white border border-neutral-200 text-neutral-800 placeholder-neutral-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
                       />
                     </div>
                     
                     {/* Date Filters */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="relative">
-                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" />
-                        <label className="block text-xs font-medium text-neutral-600 mb-1.5 ml-1">
-                          Data inicial
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                      <div className="min-w-0 text-left">
+                        <label htmlFor="search-start" className="block text-xs font-medium text-neutral-600 mb-1.5">
+                          Data inicial (opcional)
                         </label>
                         <input
                           type="date"
+                          id="search-start"
                           value={checkIn}
                           onChange={(e) => {
                             setCheckIn(e.target.value);
-                            if (checkOut && e.target.value > checkOut) {
+                            if (!e.target.value || (checkOut && e.target.value > checkOut)) {
                               setCheckOut('');
                             }
                           }}
                           min={new Date().toISOString().split('T')[0]}
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-neutral-200 text-neutral-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
+                          className="block w-full min-w-0 px-2 sm:px-3 py-2.5 rounded-xl text-sm disabled:bg-neutral-50 disabled:text-neutral-500 bg-white border border-neutral-200 text-neutral-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
                         />
                       </div>
-                      <div className="relative">
-                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" />
-                        <label className="block text-xs font-medium text-neutral-600 mb-1.5 ml-1">
+                      <div className="min-w-0 text-left">
+                        <label htmlFor="search-end" className="block text-xs font-medium text-neutral-600 mb-1.5">
                           Último dia (opcional)
                         </label>
                         <input
                           type="date"
+                          id="search-end"
+                          disabled={!checkIn}
                           value={checkOut}
                           onChange={(e) => setCheckOut(e.target.value)}
                           min={checkIn || new Date().toISOString().split('T')[0]}
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-neutral-200 text-neutral-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
+                          className="block w-full min-w-0 px-2 sm:px-3 py-2.5 rounded-xl text-sm disabled:bg-neutral-50 disabled:text-neutral-500 bg-white border border-neutral-200 text-neutral-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
                         />
                       </div>
                     </div>
@@ -327,11 +329,7 @@ export default function Home() {
                     {/* Clear Filters Button */}
                     {(checkIn || checkOut || searchTerm) && (
                       <button
-                        onClick={() => {
-                          setCheckIn('');
-                          setCheckOut('');
-                          setSearchTerm('');
-                        }}
+                        onClick={resetFilters}
                         className="text-sm text-primary-600 hover:text-primary-700 font-medium"
                       >
                         Limpar filtros
@@ -348,15 +346,21 @@ export default function Home() {
       {/* Areas Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
         {/* Section Header */}
-        <div className="flex items-center justify-between mb-8 animate-slide-up delay-200">
+        <div className="flex items-center justify-between mb-4 sm:mb-6">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-neutral-800">
-              Áreas Disponíveis
+              {dateLabel ? 'Agenda para ' + dateLabel : 'Explore as áreas'}
             </h2>
-            <p className="text-neutral-500 mt-1">
-              {currentAvailability?.failed && <span>Algumas áreas não puderam ser consultadas. </span>}
-              {filteredAreas.length} {filteredAreas.length === 1 ? 'área encontrada' : 'áreas encontradas'}
-            </p>
+            {!isLoading && !isChecking && !catalogError && (
+              <p role="status" className="text-sm text-neutral-600 mt-1">
+                {currentAvailability?.failed && <span>Algumas áreas não puderam ser consultadas. </span>}
+                {(!currentAvailability?.failed || filteredAreas.length > 0) && (
+                  <>{filteredAreas.length} {filteredAreas.length === 1 ? 'área' : 'áreas'}
+                    {dateLabel ? ' com agenda livre' : filteredAreas.length === 1 ? ' encontrada' : ' encontradas'}
+                  </>
+                )}
+              </p>
+            )}
           </div>
         </div>
 
@@ -365,7 +369,9 @@ export default function Home() {
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-10 h-10 text-primary-600 animate-spin" />
           </div>
-        ) : periodKey && !currentAvailability && areas.length > 0 ? (
+        ) : catalogError ? (
+          <p role="alert" className="py-8 text-center text-neutral-600">Não foi possível carregar as áreas. Tente novamente mais tarde.</p>
+        ) : isChecking ? (
           <p role="status" className="py-8 text-center text-neutral-600">Consultando disponibilidade…</p>
         ) : currentAvailability?.failed && filteredAreas.length === 0 ? (
           <p role="status" className="py-8 text-center text-neutral-600">Não foi possível confirmar a disponibilidade.</p>
@@ -374,8 +380,18 @@ export default function Home() {
             <HomeIcon className="w-16 h-16 text-neutral-300 mx-auto mb-4" />
             <h3 className="text-xl font-semibold text-neutral-700 mb-2">Nenhuma área encontrada</h3>
             <p className="text-neutral-500">
-              {searchTerm ? 'Tente buscar por outros termos' : 'Ainda não há áreas disponíveis'}
+              {dateLabel ? 'Tente outras datas ou explore todas as áreas.' : searchTerm ? 'Tente buscar por outra cidade, bairro ou nome.' : 'Ainda não há áreas publicadas.'}
             </p>
+            {(dateLabel || searchTerm) && (
+              <div className="mt-4 flex justify-center flex-wrap gap-4 px-3 text-sm font-semibold text-primary-800">
+                {dateLabel && (
+                  <button type="button" onClick={() => document.getElementById('search-start')?.focus()}>
+                    Alterar datas
+                  </button>
+                )}
+                <button type="button" onClick={resetFilters}>Ver todas as áreas</button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -386,7 +402,7 @@ export default function Home() {
                 style={{ animationDelay: `${(index % 8) * 50 + 200}ms` }}
               >
                 {/* Image */}
-                <Link to={`/areas/${area._id}`} className="block relative h-48 bg-gradient-to-br from-primary-100 to-primary-200 overflow-hidden">
+                <Link to={`/areas/${area._id}${dateQuery}`} className="block relative aspect-[16/10] bg-gradient-to-br from-primary-100 to-primary-200 overflow-hidden">
                   {(() => {
                     const displayImage = getAreaPreviewImage(area);
                     return displayImage ? (
@@ -398,11 +414,11 @@ export default function Home() {
                           const target = e.target as HTMLImageElement;
                           target.style.display = 'none';
                         }}
-                        loading="lazy"
+                        loading={index === 0 ? 'eager' : 'lazy'}
                       />
                     ) : null;
                   })()}
-                  <div className={`absolute inset-0 flex items-center justify-center ${getAreaPreviewImage(area) ? 'bg-black/20' : ''}`}>
+                  <div className={`absolute inset-0 flex items-center justify-center ${getAreaPreviewImage(area) ? 'bg-black/5' : ''}`}>
                     {!getAreaPreviewImage(area) && (
                       <HomeIcon className="w-16 h-16 text-primary-300 group-hover:scale-110 transition-transform duration-300" />
                     )}
@@ -413,6 +429,7 @@ export default function Home() {
                   {checkIn && (() => {
                     const priceInfo = calculatePriceForPeriod(area, checkIn, checkOut || checkIn);
                     
+                    if (!Number.isFinite(priceInfo.total) || priceInfo.total <= 0) return null;
                     return (
                       <div className="absolute top-3 right-3">
                         <div className={`px-3 py-1.5 rounded-lg bg-white/90 backdrop-blur-sm border shadow-sm ${
@@ -420,14 +437,11 @@ export default function Home() {
                         }`}>
                           <div className="flex flex-col items-end">
                             <span className="text-primary-700 font-bold">
-                              {formatCurrency(priceInfo.perDay)}
+                              {formatCurrency(priceInfo.total)}
                             </span>
-                            <span className="text-neutral-500 text-xs">/dia</span>
-                            {priceInfo.isPackage && (
-                              <span className="text-xs text-primary-600 font-medium mt-0.5">
-                                Pacote
-                              </span>
-                            )}
+                            <span className="text-neutral-500 text-xs">
+                              {priceInfo.isPackage ? 'Total do pacote' : 'Total do período'}
+                            </span>
                             {priceInfo.hasSpecialPrice && !priceInfo.isPackage && (
                               <span className="text-xs text-primary-600 font-medium mt-0.5">
                                 Preço especial
@@ -441,13 +455,13 @@ export default function Home() {
 
                 {/* Content */}
                 <div className="p-5 space-y-4">
-                  <Link to={`/areas/${area._id}`} className="block">
+                  <Link to={`/areas/${area._id}${dateQuery}`} className="block">
                     <h3 className="font-display font-bold text-lg text-neutral-800 group-hover:text-primary-700 transition-colors line-clamp-1">
                       {area.name}
                     </h3>
                     <p className="text-neutral-500 text-sm flex items-center gap-1 mt-1">
                       <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-primary-600" />
-                      <span className="line-clamp-1">{area.address}</span>
+                      <span className="line-clamp-1">{[area.bairro, area.nomeCidade].filter(Boolean).join(' · ') || area.address}</span>
                     </p>
                   </Link>
 
@@ -457,26 +471,12 @@ export default function Home() {
 
                   {/* Amenities */}
                   {area.amenities.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      {area.amenities.slice(0, 3).map((amenity, idx) => {
-                        const Icon = getAmenityIcon(amenity);
-                        return Icon ? (
-                          <div
-                            key={idx}
-                            className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center"
-                            title={amenity}
-                          >
-                            <Icon className="w-4 h-4 text-primary-600" />
-                          </div>
-                        ) : (
-                          <span
-                            key={idx}
-                            className="px-2 py-1 rounded-lg bg-primary-50 text-primary-700 text-xs"
-                          >
-                            {amenity}
-                          </span>
-                        );
-                      })}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {area.amenities.slice(0, 3).map((amenity, idx) => (
+                        <span key={idx} className="px-2 py-1 rounded-lg bg-primary-50 text-primary-800 text-xs">
+                          {amenity}
+                        </span>
+                      ))}
                       {area.amenities.length > 3 && (
                         <span className="text-neutral-400 text-xs">
                           +{area.amenities.length - 3}
@@ -489,11 +489,11 @@ export default function Home() {
                   <div className="flex items-center justify-between pt-3 border-t border-neutral-100 gap-2">
                     <div className="flex items-center gap-1 text-neutral-500 text-sm">
                       <Users className="w-4 h-4 text-primary-600" />
-                      <span>Até {area.maxGuests} hóspedes</span>
+                      <span>Até {area.maxGuests} pessoas</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Link
-                        to={`/areas/${area._id}`}
+                        to={`/areas/${area._id}${dateQuery}`}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-primary-700 text-sm font-medium hover:bg-primary-50 transition-colors"
                       >
                         Ver detalhes
