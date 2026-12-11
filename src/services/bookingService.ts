@@ -10,6 +10,7 @@ interface BookingsResponse {
 export interface CalendarRental {
   _id: string;
   areaName: string;
+  areaId?: string;
   firstDay: string;
   lastDay: string;
   renterPhone?: string;

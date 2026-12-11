@@ -94,3 +94,23 @@ test('Dashboard conta a locação confirmada da agenda sem atribuir receita', as
   await expect(page.getByText('1 reserva(s)', { exact: true })).toBeVisible();
   await expect(page.getByText('19/12/2032 a 20/12/2032 · Locação da agenda', { exact: true })).toBeVisible();
 });
+
+test('Dashboard separa provisão mensal e anual da receita registrada', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/bookings/my', route => route.fulfill(ok([])));
+  await page.route('**/api/areas/**/owner-availability?*', route => route.fulfill(ok({ available: true })));
+  await page.route('**/api/bookings/owner', route => route.fulfill(ok([
+    { _id: '1', area, status: 'confirmed', checkIn: '2032-12-20T15:00:00Z', checkOut: '2032-12-21T15:00:00Z', createdAt: '2032-12-19', totalPrice: 500 },
+    { _id: '2', area, status: 'pending', checkIn: '2032-12-22T15:00:00Z', checkOut: '2032-12-23T15:00:00Z', createdAt: '2032-12-19', totalPrice: 150 },
+    { _id: '3', area, status: 'pending', checkIn: '2032-11-22T15:00:00Z', checkOut: '2032-11-23T15:00:00Z', createdAt: '2032-11-19', totalPrice: 250 },
+  ])));
+  await page.route('**/api/bookings/owner/calendar-rentals', route => route.fulfill(ok([
+    { _id: '4', areaName: area.name, firstDay: '2032-12-31', lastDay: '2033-01-02' },
+  ])));
+  await page.goto('/dashboard');
+  const provision = page.getByRole('region', { name: 'Provisão de receita' });
+  await expect(provision.getByText(/^R\$\s*250,00$/)).toBeVisible();
+  await expect(provision.getByText(/^R\$\s*500,00$/)).toBeVisible();
+  const revenue = page.getByText('Receita do Mês', { exact: true }).locator('..');
+  await expect(revenue.getByText(/^R\$\s*500,00$/)).toBeVisible();
+});
