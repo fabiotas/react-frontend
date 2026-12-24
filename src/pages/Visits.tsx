@@ -3,8 +3,9 @@ import { Calendar, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import api from '../services/api';
 import { areaService } from '../services/areaService';
 import { agendaErrorMessage } from '../services/agendaService';
-import { bookingService, type CalendarRental } from '../services/bookingService';
-import { Area, Booking } from '../types';
+import { useSearchParams } from 'react-router-dom';
+import type { Area } from '../types';
+import { calendarMonth, dayKey, displayDay, localDay } from '../utils/agendaDates';
 
 interface Visit {
   _id: string;
@@ -33,52 +34,25 @@ interface Draft {
 }
 
 const formatter = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const weekdayLabels = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const field = 'w-full rounded-xl border border-neutral-300 bg-white px-3 py-2';
 const button = 'rounded-xl border border-neutral-300 px-3 py-2 hover:bg-neutral-100 disabled:opacity-50';
 const phoneWarning = 'Sem o telefone cadastrado, você pode ter dificuldade para localizar o contato depois. Confirma que quer salvar assim?';
-
-function localDay() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-}
-
-function displayDay(day: string) {
-  return day.split('-').reverse().join('/');
-}
-
-function calendarMonth(prefix: string, offset = 0) {
-  const [year, month] = prefix.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1 + offset, 1));
-}
-
-function dayKey(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function bookingDays(booking: Booking, timeZone = 'America/Sao_Paulo'): [string, string, boolean] {
-  const { checkIn, checkOut } = booking;
-  if ([checkIn, checkOut].every(value => value.endsWith('T00:00:00.000Z'))) {
-    return [checkIn.slice(0, 10), checkOut.slice(0, 10), false];
-  }
-  const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const end = new Date(checkOut);
-  return [dateFormat.format(new Date(checkIn)), dateFormat.format(end), timeFormat.format(end) !== '00:00:00'];
-}
 
 function blank(area: string, date: string): Draft {
   return { area, date, startTime: '', endTime: '', name: '', phone: '', notes: '' };
 }
 
 export default function Visits() {
-  const [selected, setSelected] = useState(localDay);
-  const [month, setMonth] = useState(() => localDay().slice(0, 7));
-  const [area, setArea] = useState('');
+  const [params] = useSearchParams();
+  const requestedDay = params.get('date') ?? '';
+  const initialDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) &&
+    Number.isFinite(Date.parse(requestedDay)) && dayKey(new Date(requestedDay)) === requestedDay ? requestedDay : localDay();
+  const [selected, setSelected] = useState(initialDay);
+  const [month, setMonth] = useState(() => initialDay.slice(0, 7));
+  const [area, setArea] = useState(params.get('area') ?? '');
   const [areas, setAreas] = useState<Area[]>([]);
   const [areasLoaded, setAreasLoaded] = useState(false);
   const [visits, setVisits] = useState<Visit[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [rentals, setRentals] = useState<CalendarRental[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -111,17 +85,6 @@ export default function Visits() {
       }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [from, to, area, refresh]);
-
-  useEffect(() => {
-    let active = true;
-    void bookingService.getBookingsForMyAreas().then(response => {
-      if (active) setBookings(response.data);
-    }).catch(() => { if (active) setBookings([]); });
-    void bookingService.getCalendarRentalsForMyAreas().then(response => {
-      if (active) setRentals(response.data);
-    }).catch(() => { if (active) setRentals([]); });
-    return () => { active = false; };
-  }, [month]);
 
   function navigateMonth(offset: number) {
     const next = dayKey(calendarMonth(month, offset));
@@ -185,23 +148,10 @@ export default function Visits() {
     }
   }
 
-  const reservationRanges: [string, string, boolean][] = [];
-  for (const rental of rentals) {
-    const matchingAreas = rental.areaId ? [] : areas.filter(item => item.name === rental.areaName);
-    if (!area || rental.areaId === area || (matchingAreas.length === 1 && matchingAreas[0]._id === area)) {
-      reservationRanges.push([rental.firstDay, rental.lastDay, true]);
-    }
-  }
-  for (const booking of bookings) {
-    const id = typeof booking.area === 'string' ? booking.area : booking.area?._id;
-    if ((!area || id === area) && ['pending', 'confirmed', 'completed'].includes(booking.status)) {
-      reservationRanges.push(bookingDays(booking, areas.find(item => item._id === id)?.timeZone));
-    }
-  }
-
   const visitsOnDay = visits.filter(visit => visit.date === selected);
-  const activeByDay = new Map<string, number>();
-  for (const visit of visits) if (!visit.cancelledAt) activeByDay.set(visit.date, (activeByDay.get(visit.date) ?? 0) + 1);
+  const visitsByDay = new Map<string, number>();
+  for (const visit of visits) visitsByDay.set(visit.date, (visitsByDay.get(visit.date) ?? 0) + 1);
+  const visitDates = [...visitsByDay.keys()].sort();
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -251,7 +201,7 @@ export default function Visits() {
         </form>
       )}
 
-      <section className="glass space-y-4 rounded-2xl p-4 sm:p-5" aria-label="Calendário de visitas">
+      <section className="glass space-y-4 rounded-2xl p-4 sm:p-5" aria-label="Período de visitas">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex items-center gap-2">
             <button type="button" className={button} onClick={() => navigateMonth(-1)} aria-label="Mês anterior"><ChevronLeft size={18} /></button>
@@ -264,29 +214,6 @@ export default function Visits() {
               {areas.map(item => <option value={item._id} key={item._id}>{item.name}</option>)}
             </select>
           </label>
-        </div>
-        <div className="flex flex-wrap gap-4 text-xs text-neutral-700">
-          <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded border border-amber-400 bg-amber-100" /> Com reserva</span>
-          <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded border border-sky-300 bg-sky-50" /> Com visita</span>
-        </div>
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {weekdayLabels.map(label => <div key={label} className="py-1 text-xs font-medium text-neutral-600">{label}</div>)}
-          {Array.from({ length: first.getUTCDay() }, (_, index) => <span key={'empty-' + index} />)}
-          {Array.from({ length: last.getUTCDate() }, (_, index) => {
-            const day = month + '-' + String(index + 1).padStart(2, '0');
-            const count = activeByDay.get(day);
-            const reserved = reservationRanges.some(([start, end, inclusive]) => start <= day && (inclusive ? end >= day : end > day));
-            const colors = reserved ? 'border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200'
-              : count ? 'border-sky-300 bg-sky-50 text-sky-950 hover:bg-sky-100' : 'border-neutral-200 hover:bg-primary-50';
-            return <button key={day} type="button" aria-pressed={day === selected}
-              className={'min-h-10 rounded-lg border p-1 text-sm ' + colors +
-                (day === selected ? ' ring-2 ring-primary-700 ring-inset font-semibold' : '')}
-              onClick={() => setSelected(day)} aria-label={displayDay(day) + (reserved ? ', com reserva' : '') +
-                (count ? ', ' + count + (count === 1 ? ' visita' : ' visitas') : '')}>
-              {index + 1}
-              {count ? <span className="block text-xs font-medium">{count}</span> : null}
-            </button>;
-          })}
         </div>
       </section>
 
@@ -310,6 +237,26 @@ export default function Visits() {
             </div>
           </article>
         ))}
+      </section>
+
+      <section aria-label="Datas com visitas" className="glass space-y-3 rounded-2xl p-5">
+        <h2 className="text-xl font-semibold">Datas com visitas</h2>
+        {!loading && !visitDates.length && !error && <p>Nenhuma visita neste mês.</p>}
+        <ul className="space-y-2">
+          {visitDates.map(day => {
+            const count = visitsByDay.get(day);
+            return (
+              <li key={day}>
+                <button type="button" aria-pressed={day === selected}
+                  className={button + ' flex w-full items-center justify-between gap-3 text-left aria-pressed:border-primary-700 aria-pressed:bg-primary-50'}
+                  onClick={() => setSelected(day)}>
+                  <span>{displayDay(day)}</span>
+                  <span>{count} {count === 1 ? 'visita' : 'visitas'}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </section>
     </div>
   );
