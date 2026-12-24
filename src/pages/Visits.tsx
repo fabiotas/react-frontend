@@ -3,7 +3,8 @@ import { Calendar, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import api from '../services/api';
 import { areaService } from '../services/areaService';
 import { agendaErrorMessage } from '../services/agendaService';
-import { Area } from '../types';
+import { bookingService, type CalendarRental } from '../services/bookingService';
+import { Area, Booking } from '../types';
 
 interface Visit {
   _id: string;
@@ -54,6 +55,17 @@ function dayKey(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+function bookingDays(booking: Booking, timeZone = 'America/Sao_Paulo'): [string, string, boolean] {
+  const { checkIn, checkOut } = booking;
+  if ([checkIn, checkOut].every(value => value.endsWith('T00:00:00.000Z'))) {
+    return [checkIn.slice(0, 10), checkOut.slice(0, 10), false];
+  }
+  const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const end = new Date(checkOut);
+  return [dateFormat.format(new Date(checkIn)), dateFormat.format(end), timeFormat.format(end) !== '00:00:00'];
+}
+
 function blank(area: string, date: string): Draft {
   return { area, date, startTime: '', endTime: '', name: '', phone: '', notes: '' };
 }
@@ -65,6 +77,8 @@ export default function Visits() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [areasLoaded, setAreasLoaded] = useState(false);
   const [visits, setVisits] = useState<Visit[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [rentals, setRentals] = useState<CalendarRental[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -97,6 +111,17 @@ export default function Visits() {
       }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [from, to, area, refresh]);
+
+  useEffect(() => {
+    let active = true;
+    void bookingService.getBookingsForMyAreas().then(response => {
+      if (active) setBookings(response.data);
+    }).catch(() => { if (active) setBookings([]); });
+    void bookingService.getCalendarRentalsForMyAreas().then(response => {
+      if (active) setRentals(response.data);
+    }).catch(() => { if (active) setRentals([]); });
+    return () => { active = false; };
+  }, [month]);
 
   function navigateMonth(offset: number) {
     const next = dayKey(calendarMonth(month, offset));
@@ -157,6 +182,20 @@ export default function Visits() {
       setError(agendaErrorMessage(problem, 'Não foi possível cancelar a visita.'));
     } finally {
       setBusy(false);
+    }
+  }
+
+  const reservationRanges: [string, string, boolean][] = [];
+  for (const rental of rentals) {
+    const matchingAreas = rental.areaId ? [] : areas.filter(item => item.name === rental.areaName);
+    if (!area || rental.areaId === area || (matchingAreas.length === 1 && matchingAreas[0]._id === area)) {
+      reservationRanges.push([rental.firstDay, rental.lastDay, true]);
+    }
+  }
+  for (const booking of bookings) {
+    const id = typeof booking.area === 'string' ? booking.area : booking.area?._id;
+    if ((!area || id === area) && ['pending', 'confirmed', 'completed'].includes(booking.status)) {
+      reservationRanges.push(bookingDays(booking, areas.find(item => item._id === id)?.timeZone));
     }
   }
 
@@ -226,15 +265,24 @@ export default function Visits() {
             </select>
           </label>
         </div>
+        <div className="flex flex-wrap gap-4 text-xs text-neutral-700">
+          <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded border border-amber-400 bg-amber-100" /> Com reserva</span>
+          <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded border border-sky-300 bg-sky-50" /> Com visita</span>
+        </div>
         <div className="grid grid-cols-7 gap-1 text-center">
           {weekdayLabels.map(label => <div key={label} className="py-1 text-xs font-medium text-neutral-600">{label}</div>)}
           {Array.from({ length: first.getUTCDay() }, (_, index) => <span key={'empty-' + index} />)}
           {Array.from({ length: last.getUTCDate() }, (_, index) => {
             const day = month + '-' + String(index + 1).padStart(2, '0');
             const count = activeByDay.get(day);
+            const reserved = reservationRanges.some(([start, end, inclusive]) => start <= day && (inclusive ? end >= day : end > day));
+            const colors = reserved ? 'border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200'
+              : count ? 'border-sky-300 bg-sky-50 text-sky-950 hover:bg-sky-100' : 'border-neutral-200 hover:bg-primary-50';
             return <button key={day} type="button" aria-pressed={day === selected}
-              className={'min-h-10 rounded-lg border p-1 text-sm ' + (day === selected ? 'border-primary-700 bg-primary-700 text-white' : 'border-neutral-200 hover:bg-primary-50')}
-              onClick={() => setSelected(day)} aria-label={displayDay(day) + (count ? ', ' + count + ' visitas' : '')}>
+              className={'min-h-10 rounded-lg border p-1 text-sm ' + colors +
+                (day === selected ? ' ring-2 ring-primary-700 ring-inset font-semibold' : '')}
+              onClick={() => setSelected(day)} aria-label={displayDay(day) + (reserved ? ', com reserva' : '') +
+                (count ? ', ' + count + (count === 1 ? ' visita' : ' visitas') : '')}>
               {index + 1}
               {count ? <span className="block text-xs font-medium">{count}</span> : null}
             </button>;

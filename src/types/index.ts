@@ -75,6 +75,7 @@ export interface SpecialPrice {
 export type AreaCoordinates = { latitude: number; longitude: number };
 
 export interface Area {
+  timeZone?: string;
   coordinates?: AreaCoordinates | null;
   _id: string;
   name: string;

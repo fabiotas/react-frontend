@@ -114,3 +114,27 @@ test('Dashboard separa provisão mensal e anual da receita registrada', async ({
   const revenue = page.getByText('Receita do Mês', { exact: true }).locator('..');
   await expect(revenue.getByText(/^R\$\s*500,00$/)).toBeVisible();
 });
+
+
+test('calendário de visitas destaca reservas e preserva a marca de seleção', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/visits?*', route => route.fulfill(ok([
+    { _id: '1', area: area._id, areaName: area.name, date: '2032-12-20', startTime: '14:00', endTime: '14:30' },
+  ])));
+  await page.route('**/api/bookings/owner', route => route.fulfill(ok([
+    { _id: '2', area: area._id, status: 'confirmed', checkIn: '2032-12-21T00:00:00.000Z', checkOut: '2032-12-22T00:00:00.000Z' },
+    { _id: '3', area: area._id, status: 'cancelled', checkIn: '2032-12-23T00:00:00.000Z', checkOut: '2032-12-24T00:00:00.000Z' },
+  ])));
+  await page.route('**/api/bookings/owner/calendar-rentals', route => route.fulfill(ok([
+    { _id: '4', areaId: area._id, areaName: area.name, firstDay: '2032-12-19', lastDay: '2032-12-19' },
+  ])));
+  await page.goto('/visitas');
+  const rental = page.getByRole('button', { name: '19/12/2032, com reserva' });
+  await expect(rental).toHaveClass(/bg-amber-100/);
+  await expect(rental).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '20/12/2032, 1 visita' })).toHaveClass(/bg-sky-50/);
+  await expect(page.getByRole('button', { name: '21/12/2032, com reserva' })).toHaveClass(/bg-amber-100/);
+  for (const day of ['22/12/2032', '23/12/2032']) {
+    await expect(page.getByRole('button', { name: day, exact: true })).not.toHaveClass(/bg-amber-100/);
+  }
+});
