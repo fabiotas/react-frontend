@@ -76,7 +76,7 @@ test('a agenda mostra a visita recebida da API', async ({ page }) => {
   await expect(page.getByText('Visitante QA', { exact: true })).toBeVisible();
 });
 
-test('Dashboard conta a locação confirmada da agenda sem atribuir receita', async ({ page }) => {
+test('Dashboard inclui a locação da agenda nos totais estimados e no gráfico', async ({ page }) => {
   await setup(page);
   for (const endpoint of ['my', 'owner']) await page.route('**/api/bookings/' + endpoint, route => route.fulfill(ok([])));
   await page.route('**/api/areas/**/owner-availability?*', route => route.fulfill(ok({ available: false })));
@@ -90,7 +90,12 @@ test('Dashboard conta a locação confirmada da agenda sem atribuir receita', as
   const pending = page.getByText('Reservas Pendentes', { exact: true }).locator('..');
   await expect(pending.getByText('0', { exact: true })).toBeVisible();
   const revenue = page.getByText('Receita do Mês', { exact: true }).locator('..');
-  await expect(revenue.getByText(/^R\$\s*0,00$/)).toBeVisible();
+  await expect(revenue.getByText(/^R\$\s*200,00$/)).toBeVisible();
+  await expect(revenue.getByText(/Inclui.*200,00 estimados/)).toBeVisible();
+  const yearly = page.getByText('Receita do Ano', { exact: true }).locator('..');
+  await expect(yearly.getByText(/^R\$\s*200,00$/)).toBeVisible();
+  const chart = page.getByRole('heading', { name: 'Receita dos Últimos 6 Meses' }).locator('..');
+  await expect(chart.getByText(/^R\$\s*200,00$/)).toBeVisible();
   await expect(page.getByText('1 reserva(s)', { exact: true })).toBeVisible();
   await expect(page.getByText('19/12/2032 a 20/12/2032 · Locação da agenda', { exact: true })).toBeVisible();
 });
@@ -109,10 +114,12 @@ test('Dashboard separa provisão mensal e anual da receita registrada', async ({
   ])));
   await page.goto('/dashboard');
   const provision = page.getByRole('region', { name: 'Provisão de receita' });
-  await expect(provision.getByText(/^R\$\s*250,00$/)).toBeVisible();
-  await expect(provision.getByText(/^R\$\s*500,00$/)).toBeVisible();
+  await expect(provision.getByText(/^R\$\s*150,00$/)).toBeVisible();
+  await expect(provision.getByText(/^R\$\s*400,00$/)).toBeVisible();
   const revenue = page.getByText('Receita do Mês', { exact: true }).locator('..');
-  await expect(revenue.getByText(/^R\$\s*500,00$/)).toBeVisible();
+  await expect(revenue.getByText(/^R\$\s*600,00$/)).toBeVisible();
+  const yearly = page.getByText('Receita do Ano', { exact: true }).locator('..');
+  await expect(yearly.getByText(/^R\$\s*600,00$/)).toBeVisible();
 });
 
 

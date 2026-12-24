@@ -28,6 +28,7 @@ import { Link } from 'react-router-dom';
 interface MonthlyStats {
   month: string;
   revenue: number;
+  estimatedRevenue: number;
   bookings: number;
 }
 
@@ -103,16 +104,9 @@ export default function Dashboard() {
     (b) => b.status === 'confirmed' || b.status === 'completed'
   );
 
-  // Receita do mês atual
-  const monthlyRevenue = confirmedOwnerBookings
-    .filter((b) => {
-      const bookingDate = new Date(b.checkIn);
-      return bookingDate.getMonth() === currentMonth && bookingDate.getFullYear() === currentYear;
-    })
-    .reduce((sum, b) => sum + b.totalPrice, 0);
-
-  // Receita do ano
-  const yearlyRevenue = confirmedOwnerBookings
+  const estimatedYearlyRevenue = estimateRentalsForPeriod(calendarRentals, myAreas,
+    Date.UTC(currentYear, 0, 1), Date.UTC(currentYear + 1, 0, 1));
+  const yearlyRevenue = estimatedYearlyRevenue + confirmedOwnerBookings
     .filter((b) => new Date(b.checkIn).getFullYear() === currentYear)
     .reduce((sum, b) => sum + b.totalPrice, 0);
 
@@ -126,10 +120,6 @@ export default function Dashboard() {
   const pendingYearlyRevenue = pendingOwnerBookings
     .filter(booking => new Date(booking.checkIn).getFullYear() === currentYear)
     .reduce((sum, booking) => sum + booking.totalPrice, 0);
-  const monthlyProvision = pendingMonthlyRevenue + estimateRentalsForPeriod(calendarRentals, myAreas,
-    Date.UTC(currentYear, currentMonth, 1), Date.UTC(currentYear, currentMonth + 1, 1));
-  const yearlyProvision = pendingYearlyRevenue + estimateRentalsForPeriod(calendarRentals, myAreas,
-    Date.UTC(currentYear, 0, 1), Date.UTC(currentYear + 1, 0, 1));
 
   // Total de reservas recebidas (como proprietário)
   const totalOwnerBookings = ownerBookings.length + calendarRentals.length;
@@ -228,9 +218,12 @@ export default function Dashboard() {
       
       const monthKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0')].join('-');
       const monthRentals = calendarRentals.filter(rental => rental.firstDay.startsWith(monthKey));
+      const estimatedRevenue = estimateRentalsForPeriod(calendarRentals, myAreas,
+        Date.UTC(date.getFullYear(), date.getMonth(), 1), Date.UTC(date.getFullYear(), date.getMonth() + 1, 1));
       stats.push({
         month: month.charAt(0).toUpperCase() + month.slice(1),
-        revenue: monthBookings.reduce((sum, b) => sum + b.totalPrice, 0),
+        revenue: monthBookings.reduce((sum, b) => sum + b.totalPrice, estimatedRevenue),
+        estimatedRevenue,
         bookings: monthBookings.length + monthRentals.length,
       });
     }
@@ -239,6 +232,7 @@ export default function Dashboard() {
   };
 
   const monthlyStats = getMonthlyStats();
+  const currentMonthStats = monthlyStats[monthlyStats.length - 1];
   const maxRevenue = Math.max(...monthlyStats.map((s) => s.revenue), 1);
 
   const formatCurrency = (value: number) => {
@@ -301,8 +295,9 @@ export default function Dashboard() {
           <div className="flex items-start justify-between">
             <div>
               <p className="text-neutral-500 text-sm font-medium mb-1">Receita do Mês</p>
-              <p className="text-primary-700 text-2xl font-bold">{formatCurrency(monthlyRevenue)}</p>
+              <p className="text-primary-700 text-2xl font-bold">{formatCurrency(currentMonthStats.revenue)}</p>
               <p className="text-neutral-400 text-xs mt-1 capitalize">{getMonthName()}</p>
+              {currentMonthStats.estimatedRevenue > 0 && <p className="text-neutral-600 text-xs mt-1">Inclui {formatCurrency(currentMonthStats.estimatedRevenue)} estimados</p>}
             </div>
             <div className="p-3 rounded-xl bg-primary-100">
               <DollarSign className="w-6 h-6 text-primary-600" />
@@ -316,6 +311,7 @@ export default function Dashboard() {
               <p className="text-neutral-500 text-sm font-medium mb-1">Receita do Ano</p>
               <p className="text-primary-700 text-2xl font-bold">{formatCurrency(yearlyRevenue)}</p>
               <p className="text-neutral-400 text-xs mt-1">{currentYear}</p>
+              {estimatedYearlyRevenue > 0 && <p className="text-neutral-600 text-xs mt-1">Inclui {formatCurrency(estimatedYearlyRevenue)} estimados</p>}
             </div>
             <div className="p-3 rounded-xl bg-primary-100">
               <TrendingUp className="w-6 h-6 text-primary-600" />
@@ -357,17 +353,17 @@ export default function Dashboard() {
               Provisão de receita
             </h2>
             <p className="mt-1 text-sm text-neutral-600">
-              Reservas pendentes e locações da agenda estimadas pela diária cadastrada.
+              Valor das reservas que aguardam confirmação.
             </p>
           </div>
           <dl className="grid grid-cols-2 gap-6 sm:gap-10">
             <div>
               <dt className="text-sm font-medium capitalize text-neutral-600">{getMonthName()}</dt>
-              <dd className="mt-1 text-xl font-bold tabular-nums text-primary-700">{formatCurrency(monthlyProvision)}</dd>
+              <dd className="mt-1 text-xl font-bold tabular-nums text-primary-700">{formatCurrency(pendingMonthlyRevenue)}</dd>
             </div>
             <div>
               <dt className="text-sm font-medium text-neutral-600">Ano de {currentYear}</dt>
-              <dd className="mt-1 text-xl font-bold tabular-nums text-primary-700">{formatCurrency(yearlyProvision)}</dd>
+              <dd className="mt-1 text-xl font-bold tabular-nums text-primary-700">{formatCurrency(pendingYearlyRevenue)}</dd>
             </div>
           </dl>
         </div>
@@ -381,6 +377,9 @@ export default function Dashboard() {
             <BarChart3 className="w-5 h-5 text-primary-600" />
             Receita dos Últimos 6 Meses
           </h2>
+          {monthlyStats.some(stat => stat.estimatedRevenue > 0) && (
+            <p className="mb-4 text-sm text-neutral-600">Inclui locações estimadas pela diária cadastrada.</p>
+          )}
           
           <div className="space-y-4">
             {monthlyStats.map((stat, index) => (
