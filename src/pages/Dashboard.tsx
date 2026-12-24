@@ -5,6 +5,7 @@ import { areaService } from '../services/areaService';
 import { agendaService } from '../services/agendaService';
 import { Booking, Area } from '../types';
 import ShareableImage from '../components/ShareableImage';
+import DashboardCalendar from '../components/DashboardCalendar';
 import { 
   Users, 
   Shield, 
@@ -368,6 +369,8 @@ export default function Dashboard() {
           </dl>
         </div>
       </section>
+
+      <DashboardCalendar areas={myAreas} bookings={ownerBookings} rentals={calendarRentals} />
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

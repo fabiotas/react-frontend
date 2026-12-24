@@ -123,7 +123,7 @@ test('Dashboard separa provisão mensal e anual da receita registrada', async ({
 });
 
 
-test('calendário de visitas destaca reservas e preserva a marca de seleção', async ({ page }) => {
+test('dashboard destaca o calendário e abre os detalhes da visita', async ({ page }) => {
   await setup(page);
   await page.route('**/api/visits?*', route => route.fulfill(ok([
     { _id: '1', area: area._id, areaName: area.name, date: '2032-12-20', startTime: '14:00', endTime: '14:30' },
@@ -135,7 +135,9 @@ test('calendário de visitas destaca reservas e preserva a marca de seleção', 
   await page.route('**/api/bookings/owner/calendar-rentals', route => route.fulfill(ok([
     { _id: '4', areaId: area._id, areaName: area.name, firstDay: '2032-12-19', lastDay: '2032-12-19' },
   ])));
-  await page.goto('/visitas');
+  await page.route('**/api/bookings/my', route => route.fulfill(ok([])));
+  await page.route('**/api/areas/**/owner-availability?*', route => route.fulfill(ok({ available: true })));
+  await page.goto('/dashboard');
   const rental = page.getByRole('button', { name: '19/12/2032, com reserva' });
   await expect(rental).toHaveClass(/bg-amber-100/);
   await expect(rental).toHaveAttribute('aria-pressed', 'true');
@@ -144,4 +146,9 @@ test('calendário de visitas destaca reservas e preserva a marca de seleção', 
   for (const day of ['22/12/2032', '23/12/2032']) {
     await expect(page.getByRole('button', { name: day, exact: true })).not.toHaveClass(/bg-amber-100/);
   }
+  await page.getByRole('button', { name: '20/12/2032, 1 visita' }).click();
+  await page.getByRole('link', { name: 'Ver visitas de 20/12/2032' }).click();
+  await expect(page.getByRole('heading', { name: 'Visitas de 20/12/2032' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Visitas do dia' }).getByText('14:00–14:30 · Boa Vista')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Datas com visitas' }).getByRole('button', { name: '20/12/2032 1 visita' })).toHaveAttribute('aria-pressed', 'true');
 });
